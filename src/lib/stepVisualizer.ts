@@ -16,9 +16,13 @@ function asArray<T>(value: T | T[] | null | undefined): T[] {
 function exprToSql(node: unknown): string {
   if (!node) return ''
   try {
-    return parser.exprToSQL(node as never, { database: 'Sqlite' })
+    return parser.exprToSQL(node as never, { database: 'PostgreSQL' })
   } catch {
-    return JSON.stringify(node)
+    try {
+      return parser.exprToSQL(node as never, { database: 'Sqlite' })
+    } catch {
+      return JSON.stringify(node)
+    }
   }
 }
 
@@ -108,6 +112,14 @@ function hasAggregates(ast: AnyNode): boolean {
   })
 }
 
+function hasWindowFunctions(ast: AnyNode): boolean {
+  const columns = asArray(ast.columns as AnyNode | AnyNode[])
+  return columns.some((col) => {
+    const expr = col.expr as AnyNode | undefined
+    return Boolean(expr?.over) || String(expr?.type) === 'window_func'
+  })
+}
+
 function buildWhereEvaluation(
   db: Database,
   fromJoinSql: string,
@@ -173,9 +185,26 @@ function formatCell(value: CellValue): string {
   return String(value)
 }
 
+function parseAst(sql: string): AnyNode | null {
+  for (const database of ['PostgreSQL', 'Sqlite'] as const) {
+    try {
+      const parsed = parser.astify(sql, { database })
+      return (Array.isArray(parsed) ? parsed[0] : parsed) as unknown as AnyNode
+    } catch {
+      /* try next */
+    }
+  }
+  return null
+}
+
+/**
+ * Build teaching steps. `finalOverride` lets the Postgres API result replace
+ * the sql.js final when grading runs on the server.
+ */
 export function explainQuerySteps(
   db: Database,
   sql: string,
+  finalOverride?: QueryResult,
 ): { steps: ExecutionStep[]; final: QueryResult; error?: string } {
   const trimmed = sql.trim().replace(/;+\s*$/, '')
   const steps: ExecutionStep[] = []
@@ -189,45 +218,105 @@ export function explainQuerySteps(
   }
 
   let final: QueryResult
-  try {
-    final = runQuery(db, trimmed)
-  } catch (err) {
-    return {
-      steps,
-      final: { columns: [], rows: [] },
-      error: err instanceof Error ? err.message : 'Query failed',
+  if (finalOverride) {
+    final = finalOverride
+  } else {
+    try {
+      final = runQuery(db, trimmed)
+    } catch (err) {
+      return {
+        steps,
+        final: { columns: [], rows: [] },
+        error: err instanceof Error ? err.message : 'Query failed',
+      }
     }
   }
 
-  let ast: AnyNode
-  try {
-    const parsed = parser.astify(trimmed, { database: 'Sqlite' })
-    ast = (Array.isArray(parsed) ? parsed[0] : parsed) as unknown as AnyNode
-  } catch {
+  const ast = parseAst(trimmed)
+  if (!ast) {
+    steps.push({
+      id: 'full',
+      kind: 'table',
+      title: 'Step 1 — Full query',
+      description: 'Could not parse intermediate steps; showing the final result.',
+      sql: trimmed,
+      result: final,
+    })
     return { steps, final }
   }
 
   if (String(ast.type).toLowerCase() !== 'select') {
+    steps.push({
+      id: 'full',
+      kind: 'table',
+      title: 'Step 1 — Statement result',
+      description: 'Non-SELECT statement — showing final result.',
+      sql: trimmed,
+      result: final,
+    })
     return { steps, final }
   }
 
+  // CTE materializations
+  const withList = asArray(ast.with as AnyNode | AnyNode[])
+  withList.forEach((cte, index) => {
+    const cteName = cte.name as { value?: string } | string | undefined
+    const name = String(
+      typeof cteName === 'object' && cteName ? cteName.value ?? `cte_${index + 1}` : cteName ?? `cte_${index + 1}`,
+    )
+    const stmt = cte.stmt as AnyNode | undefined
+    if (!stmt) return
+    try {
+      const cteSql = parser.sqlify(stmt as never, { database: 'PostgreSQL' })
+      let cteResult: QueryResult
+      try {
+        cteResult = runQuery(db, cteSql)
+      } catch {
+        cteResult = { columns: [], rows: [] }
+      }
+      steps.push({
+        id: `cte-${index}`,
+        kind: 'table',
+        title: `Step ${steps.length + 1} — CTE \`${name}\``,
+        description: `Common table expression \`${name}\` is computed first.`,
+        sql: cteSql,
+        result: cteResult.rows.length || cteResult.columns.length ? cteResult : final,
+      })
+    } catch {
+      steps.push({
+        id: `cte-${index}`,
+        kind: 'raw',
+        title: `Step ${steps.length + 1} — CTE \`${name}\``,
+        description: `CTE \`${name}\` is defined before the main SELECT.`,
+        tables: [],
+      })
+    }
+  })
+
   const { fromSql, joinDescriptions } = buildFromJoinSql(ast)
   if (!fromSql) {
+    steps.push({
+      id: 'final',
+      kind: 'table',
+      title: `Step ${steps.length + 1} — Final result`,
+      description: 'Query result.',
+      sql: trimmed,
+      result: final,
+    })
     return { steps, final }
   }
 
   const fromList = asArray(ast.from as AnyNode | AnyNode[])
   const labeledSelect = buildLabeledSelect(db, fromList)
   const joinSql = `SELECT\n    ${labeledSelect}\nFROM ${fromSql}`
-  let afterJoin: QueryResult
+  let afterJoin: QueryResult | null = null
   try {
     afterJoin = runQuery(db, joinSql)
   } catch {
-    return { steps, final }
+    afterJoin = null
   }
 
-  // Only show JOIN when a join method is used (skip plain FROM / SELECT dumps)
-  if (joinDescriptions.length) {
+  if (joinDescriptions.length && afterJoin) {
     steps.push({
       id: 'join',
       kind: 'table',
@@ -242,23 +331,29 @@ export function explainQuerySteps(
   }
 
   const whereNode = ast.where as unknown
-  if (whereNode) {
+  if (whereNode && afterJoin) {
     const whereSql = exprToSql(whereNode)
-    const { evaluation, kept } = buildWhereEvaluation(db, fromSql, whereSql, labeledSelect)
-    steps.push({
-      id: 'where',
-      kind: 'where',
-      title: `Step ${steps.length + 1} — WHERE filter`,
-      description: `Filter method — evaluate:\nWHERE ${whereSql}`,
-      condition: whereSql,
-      evaluation,
-      kept,
-    })
+    try {
+      const { evaluation, kept } = buildWhereEvaluation(db, fromSql, whereSql, labeledSelect)
+      steps.push({
+        id: 'where',
+        kind: 'where',
+        title: `Step ${steps.length + 1} — WHERE filter`,
+        description: `Filter method — evaluate:\nWHERE ${whereSql}`,
+        condition: whereSql,
+        evaluation,
+        kept,
+      })
+    } catch {
+      /* skip where probe when SQLite cannot evaluate */
+    }
   }
 
   const needsGroup = hasGroupBy(ast) || hasAggregates(ast)
   if (needsGroup) {
-    const groupCols = asArray(ast.groupby as AnyNode[]).map((g) => exprToSql(g)).join(', ')
+    const groupCols = asArray(ast.groupby as AnyNode[])
+      .map((g) => exprToSql(g))
+      .join(', ')
     const selectSql = selectListSql(ast)
     const groupSql = `
       SELECT
@@ -268,7 +363,7 @@ export function explainQuerySteps(
       ${groupCols ? `GROUP BY ${groupCols}` : ''}
     `
     try {
-      const grouped = runQuery(db, groupSql)
+      const grouped = runQuery(db, groupSql.trim())
       steps.push({
         id: 'group',
         kind: 'table',
@@ -280,11 +375,84 @@ export function explainQuerySteps(
         result: grouped,
       })
     } catch {
-      // ignore aggregation preview failures
+      /* ignore */
     }
   }
 
-  // Skip SELECT projection, ORDER BY dump, and final SELECT output by design.
+  if (hasWindowFunctions(ast)) {
+    steps.push({
+      id: 'window',
+      kind: 'raw',
+      title: `Step ${steps.length + 1} — Window functions`,
+      description:
+        'Window functions (OVER / PARTITION BY) are computed in the final SELECT — intermediate frames are not expanded here.',
+      tables: [],
+    })
+  }
+
+  const selectSql = selectListSql(ast)
+  const orderBy = asArray(ast.orderby as AnyNode[])
+    .map((o) => {
+      const expr = exprToSql(o.expr)
+      const dir = String(o.type || 'ASC').toUpperCase()
+      return `${expr} ${dir}`
+    })
+    .join(', ')
+
+  const projectSql = `
+    SELECT
+      ${selectSql}
+    FROM ${fromSql}
+    ${whereNode ? `WHERE ${exprToSql(whereNode)}` : ''}
+    ${hasGroupBy(ast) ? `GROUP BY ${asArray(ast.groupby as AnyNode[]).map((g) => exprToSql(g)).join(', ')}` : ''}
+  `.trim()
+
+  try {
+    const projected = runQuery(db, projectSql)
+    steps.push({
+      id: 'select',
+      kind: 'table',
+      title: `Step ${steps.length + 1} — SELECT projection`,
+      description: 'Project the output columns.',
+      sql: projectSql,
+      result: projected,
+    })
+  } catch {
+    /* projection preview optional */
+  }
+
+  if (orderBy) {
+    const orderSql = `${projectSql}\nORDER BY ${orderBy}`
+    try {
+      const ordered = runQuery(db, orderSql)
+      steps.push({
+        id: 'order',
+        kind: 'table',
+        title: `Step ${steps.length + 1} — ORDER BY`,
+        description: `Sort rows by: ${orderBy}`,
+        sql: orderSql,
+        result: ordered,
+      })
+    } catch {
+      steps.push({
+        id: 'order',
+        kind: 'raw',
+        title: `Step ${steps.length + 1} — ORDER BY`,
+        description: `Sort rows by: ${orderBy}`,
+        tables: [],
+      })
+    }
+  }
+
+  steps.push({
+    id: 'final',
+    kind: 'table',
+    title: `Step ${steps.length + 1} — Final result`,
+    description: 'Result returned by the query engine.',
+    sql: trimmed,
+    result: final,
+  })
+
   return { steps, final }
 }
 

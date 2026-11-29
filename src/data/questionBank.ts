@@ -1,21 +1,22 @@
 import type { BankQuestion } from '../types'
-import { bankQuestions as base } from './questionBankData'
 
-export const bankQuestions: BankQuestion[] = base.map((q) => ({
-  ...q,
-  custom: false,
-}))
+/**
+ * Question catalog comes from Supabase `custom_questions` (or localStorage
+ * fallback). There is no bundled bank in the client bundle anymore.
+ * Re-seed from `supabase/seed_questions.json` if the table is empty.
+ */
+export type { BankQuestion }
 
 export function getQuestionById(
   id: string,
-  extras: BankQuestion[] = [],
+  catalog: BankQuestion[] = [],
 ): BankQuestion | undefined {
-  return extras.find((q) => q.id === id) ?? bankQuestions.find((q) => q.id === id)
+  return catalog.find((q) => q.id === id)
 }
 
-export function mergeQuestions(custom: BankQuestion[]): BankQuestion[] {
+/** Sort / dedupe the DB-backed catalog. */
+export function mergeQuestions(catalog: BankQuestion[]): BankQuestion[] {
   const map = new Map<string, BankQuestion>()
-  for (const q of bankQuestions) map.set(q.id, q)
-  for (const q of custom) map.set(q.id, { ...q, custom: true })
+  for (const q of catalog) map.set(q.id, q)
   return [...map.values()].sort((a, b) => a.number - b.number)
 }

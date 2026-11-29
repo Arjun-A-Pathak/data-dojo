@@ -89,7 +89,10 @@ export interface DemoUser {
 export type AppMode = 'challenge' | 'sandbox' | 'progress' | 'admin'
 
 export interface SessionUser {
+  id: string
   email: string
   name: string
   isAdmin: boolean
+  isPremium: boolean
+  isGuest?: boolean
 }

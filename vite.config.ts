@@ -8,16 +8,29 @@ const rootDir = path.dirname(fileURLToPath(import.meta.url))
 export default defineConfig({
   plugins: [react()],
   resolve: {
+    dedupe: ['react', 'react-dom'],
     alias: {
       // Force the CJS build; the browser ESM export has no default export under Vite.
       'sql.js': path.resolve(rootDir, 'node_modules/sql.js/dist/sql-wasm.js'),
     },
   },
   optimizeDeps: {
-    include: ['sql.js'],
+    include: ['sql.js', 'nuqs', 'nuqs/adapters/react'],
+    exclude: ['pyodide'],
     esbuildOptions: {
       // sql.js is CommonJS
     },
   },
+  worker: {
+    format: 'es',
+  },
   assetsInclude: ['**/*.wasm'],
+  server: {
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:3000',
+        changeOrigin: true,
+      },
+    },
+  },
 })

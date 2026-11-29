@@ -1,4 +1,4 @@
-import { bankQuestions } from './questionBank'
+import { mergeQuestions } from './questionBank'
 import type { BankQuestion } from '../types'
 
 export type TrackLevel = 'basic' | 'intermediate' | 'advanced'
@@ -10,6 +10,13 @@ export interface CurriculumLesson {
   title: string
   blurb: string
   question: BankQuestion
+}
+
+export interface CurriculumSection {
+  level: TrackLevel
+  heading: string
+  blurb: string
+  lessons: CurriculumLesson[]
 }
 
 const LEVEL_META: Record<
@@ -39,15 +46,22 @@ function levelFor(q: BankQuestion): TrackLevel {
   return 'advanced'
 }
 
-const EMOJIS = ['🔦', '📍', '❌', '🖖', '🔎', '❤️', '🔁', '↕️', '⚙️', '📊', '🤏', '⭐', '🔢', '📈', '➗', '🚫', '💼', '🤝', '📅', '🥊', '🪟', '🥇', '🐢', '🙏', '🧼', '🔨', '🔤', '🥕', '😎', '🥵']
+const EMOJIS = [
+  '🔦', '📍', '❌', '🖖', '🔎', '❤️', '🔁', '↕️', '⚙️', '📊', '🤏', '⭐', '🔢', '📈',
+  '➗', '🚫', '💼', '🤝', '📅', '🥊', '🪟', '🥇', '🐢', '🙏', '🧼', '🔨', '🔤', '🥕', '😎', '🥵',
+]
 
-function buildLessons(): CurriculumLesson[] {
+/** Build lesson tracks from the DB/catalog question list. */
+export function buildCurriculum(catalog: BankQuestion[] = []): {
+  lessons: CurriculumLesson[]
+  sections: CurriculumSection[]
+} {
   const buckets: Record<TrackLevel, BankQuestion[]> = {
     basic: [],
     intermediate: [],
     advanced: [],
   }
-  for (const q of bankQuestions) {
+  for (const q of mergeQuestions(catalog)) {
     buckets[levelFor(q)].push(q)
   }
 
@@ -65,20 +79,20 @@ function buildLessons(): CurriculumLesson[] {
       })
     })
   })
-  return lessons
-}
 
-export const curriculumLessons = buildLessons()
-
-export const curriculumSections = (['basic', 'intermediate', 'advanced'] as TrackLevel[]).map(
-  (level) => ({
+  const sections = (['basic', 'intermediate', 'advanced'] as TrackLevel[]).map((level) => ({
     level,
     heading: LEVEL_META[level].heading,
     blurb: LEVEL_META[level].blurb,
-    lessons: curriculumLessons.filter((l) => l.level === level),
-  }),
-)
+    lessons: lessons.filter((l) => l.level === level),
+  }))
 
-export function getLessonByQuestionId(id: string): CurriculumLesson | undefined {
-  return curriculumLessons.find((l) => l.question.id === id)
+  return { lessons, sections }
+}
+
+export function getLessonByQuestionId(
+  id: string,
+  catalog: BankQuestion[] = [],
+): CurriculumLesson | undefined {
+  return buildCurriculum(catalog).lessons.find((l) => l.question.id === id)
 }

@@ -1,3 +1,5 @@
+import { getSupabase, isSupabaseConfigured } from './supabaseClient'
+
 export interface QuestionProgress {
   solved: boolean
   solvedAt?: string
@@ -7,30 +9,72 @@ export interface QuestionProgress {
 
 export type ProgressMap = Record<string, QuestionProgress>
 
-function keyFor(email: string) {
-  return `querylab_progress_${email.trim().toLowerCase()}`
+function localKey(userId: string) {
+  return `datadojo_progress_${userId}`
 }
 
-export function loadProgress(email: string): ProgressMap {
+function loadLocal(userId: string): ProgressMap {
   try {
-    const raw = localStorage.getItem(keyFor(email))
-    if (!raw) return {}
+    const raw = localStorage.getItem(localKey(userId))
+    if (!raw) {
+      // Legacy email-keyed progress
+      return {}
+    }
     return JSON.parse(raw) as ProgressMap
   } catch {
     return {}
   }
 }
 
-export function saveProgress(email: string, progress: ProgressMap) {
-  localStorage.setItem(keyFor(email), JSON.stringify(progress))
+function saveLocal(userId: string, progress: ProgressMap) {
+  localStorage.setItem(localKey(userId), JSON.stringify(progress))
 }
 
-export function recordAttempt(
-  email: string,
+export async function loadProgress(userId: string, email?: string): Promise<ProgressMap> {
+  if (isSupabaseConfigured() && !userId.startsWith('guest-')) {
+    const sb = getSupabase()
+    const { data, error } = await sb.from('progress').select('*').eq('user_id', userId)
+    if (error) {
+      console.warn(error)
+      return loadLocal(userId)
+    }
+    const map: ProgressMap = {}
+    for (const row of data ?? []) {
+      map[row.question_id as string] = {
+        solved: Boolean(row.solved),
+        solvedAt: row.solved_at ?? undefined,
+        attempts: Number(row.attempts ?? 0),
+        lastResultMatch:
+          row.last_result_match === null || row.last_result_match === undefined
+            ? undefined
+            : Boolean(row.last_result_match),
+      }
+    }
+    return map
+  }
+
+  const local = loadLocal(userId)
+  if (Object.keys(local).length || !email) return local
+  // Migrate legacy email-keyed blob if present
+  try {
+    const legacy = localStorage.getItem(`querylab_progress_${email.trim().toLowerCase()}`)
+    if (legacy) {
+      const parsed = JSON.parse(legacy) as ProgressMap
+      saveLocal(userId, parsed)
+      return parsed
+    }
+  } catch {
+    /* ignore */
+  }
+  return local
+}
+
+export async function recordAttempt(
+  userId: string,
   questionId: string,
   matched: boolean | null,
-): ProgressMap {
-  const progress = loadProgress(email)
+): Promise<ProgressMap> {
+  const progress = await loadProgress(userId)
   const current = progress[questionId] ?? { solved: false, attempts: 0 }
   const next: QuestionProgress = {
     ...current,
@@ -42,31 +86,72 @@ export function recordAttempt(
     next.solvedAt = new Date().toISOString()
   }
   progress[questionId] = next
-  saveProgress(email, progress)
+
+  if (isSupabaseConfigured() && !userId.startsWith('guest-')) {
+    const sb = getSupabase()
+    await sb.from('progress').upsert({
+      user_id: userId,
+      question_id: questionId,
+      solved: next.solved,
+      solved_at: next.solvedAt ?? null,
+      attempts: next.attempts,
+      last_result_match: next.lastResultMatch ?? null,
+      updated_at: new Date().toISOString(),
+    })
+  } else {
+    saveLocal(userId, progress)
+  }
   return progress
 }
 
-export function markSolved(email: string, questionId: string): ProgressMap {
-  const progress = loadProgress(email)
-  progress[questionId] = {
+export async function markSolved(userId: string, questionId: string): Promise<ProgressMap> {
+  const progress = await loadProgress(userId)
+  const next: QuestionProgress = {
     solved: true,
     solvedAt: new Date().toISOString(),
     attempts: (progress[questionId]?.attempts ?? 0) + 1,
     lastResultMatch: progress[questionId]?.lastResultMatch,
   }
-  saveProgress(email, progress)
+  progress[questionId] = next
+
+  if (isSupabaseConfigured() && !userId.startsWith('guest-')) {
+    await getSupabase().from('progress').upsert({
+      user_id: userId,
+      question_id: questionId,
+      solved: true,
+      solved_at: next.solvedAt,
+      attempts: next.attempts,
+      last_result_match: next.lastResultMatch ?? null,
+      updated_at: new Date().toISOString(),
+    })
+  } else {
+    saveLocal(userId, progress)
+  }
   return progress
 }
 
-export function markUnsolved(email: string, questionId: string): ProgressMap {
-  const progress = loadProgress(email)
+export async function markUnsolved(userId: string, questionId: string): Promise<ProgressMap> {
+  const progress = await loadProgress(userId)
   const current = progress[questionId]
   progress[questionId] = {
     solved: false,
     attempts: current?.attempts ?? 0,
     lastResultMatch: current?.lastResultMatch,
   }
-  saveProgress(email, progress)
+
+  if (isSupabaseConfigured() && !userId.startsWith('guest-')) {
+    await getSupabase().from('progress').upsert({
+      user_id: userId,
+      question_id: questionId,
+      solved: false,
+      solved_at: null,
+      attempts: progress[questionId].attempts,
+      last_result_match: progress[questionId].lastResultMatch ?? null,
+      updated_at: new Date().toISOString(),
+    })
+  } else {
+    saveLocal(userId, progress)
+  }
   return progress
 }
 

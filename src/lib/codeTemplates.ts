@@ -11,6 +11,7 @@ export function starterFor(
 ): string {
   const tables = inferRelatedTables(question)
   const tableList = tables.length ? tables.join(', ') : 'employees'
+  const primary = tables[0] ?? 'employees'
 
   if (language === 'sql') {
     return question.starterSql?.trim()
@@ -19,24 +20,27 @@ export function starterFor(
   }
 
   if (language === 'pandas') {
-    return `# Solve with Pandas. Tables are DataFrames: ${tableList}
-# Assign your final answer to \`result\` (a DataFrame).
+    return `# Real pandas (Python in your browser via Pyodide)
+# Tables available as DataFrames: ${tableList}
+# Assign your final answer to \`result\`.
 
 import pandas as pd
 
-# Example: result = ${tables[0] ?? 'employees'}.head()
-result = None
+# Example:
+# result = ${primary}.sort_values("salary", ascending=False).head(5)
+result = ${primary}.head()
 `
   }
 
-  return `# Solve with PySpark-style API (practice runtime).
-# Tables available: ${tableList}
-# Assign your final answer to \`result\` (a DataFrame).
+  return `# PySpark-style API backed by real pandas (in-browser Python)
+# Tables: ${tableList}  (SparkDF wrappers — .toPandas() available)
+# Assign your final answer to \`result\`.
 
 from pyspark.sql import functions as F
 
-# Example: result = ${tables[0] ?? 'employees'}.orderBy(F.desc("salary")).limit(5)
-result = None
+# Example:
+# result = ${primary}.orderBy(F.desc("salary")).limit(5)
+result = ${primary}.limit(5)
 `
 }
 
@@ -54,8 +58,6 @@ export function solutionFor(
   if (language === 'pandas') {
     return `# Reference Pandas approach for: ${question.title}
 # Tables: ${tables.join(', ') || primary}
-# Tip: mirror the SQL logic below using DataFrame ops, then:
-#   result = <your dataframe>
 
 """
 Equivalent SQL:
@@ -64,7 +66,7 @@ ${sql}
 
 import pandas as pd
 
-# Starter scaffold — replace with a full Pandas translation of the SQL above.
+# Translate the SQL above into pandas, then:
 result = ${primary}.copy()
 `
   }
@@ -79,7 +81,6 @@ ${sql}
 
 from pyspark.sql import functions as F
 
-# Starter scaffold — replace with a full PySpark translation of the SQL above.
 result = ${primary}
 `
 }

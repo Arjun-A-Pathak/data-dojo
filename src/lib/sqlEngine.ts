@@ -1,5 +1,6 @@
 import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js'
 import type { CellValue, QueryResult, TableSnapshot } from '../types'
+import { sqlHasOrderBy } from './sqlDialect'
 
 let SQL: SqlJsStatic | null = null
 
@@ -68,10 +69,28 @@ export function getAllTableSnapshots(db: Database): TableSnapshot[] {
   return listTables(db).map((name) => getTableSnapshot(db, name))
 }
 
+function normalizeCell(value: CellValue) {
+  if (value === null || value === undefined) return null
+  if (typeof value === 'number') return Number(value)
+  if (typeof value === 'boolean') return value ? 1 : 0
+  const asNum = Number(value)
+  if (!Number.isNaN(asNum) && String(value).trim() !== '') return asNum
+  return String(value)
+}
+
+function rowKey(row: CellValue[]) {
+  return JSON.stringify(row.map(normalizeCell))
+}
+
+/**
+ * Compare query results. When orderSensitive is false (default when neither
+ * query uses ORDER BY), rows are compared as a multiset.
+ */
 export function resultsEqual(
   actual: QueryResult,
   expectedColumns: string[],
   expectedRows: CellValue[][],
+  orderSensitive = true,
 ): boolean {
   if (actual.columns.length !== expectedColumns.length) return false
   const colsMatch = actual.columns.every(
@@ -80,21 +99,38 @@ export function resultsEqual(
   if (!colsMatch) return false
   if (actual.rows.length !== expectedRows.length) return false
 
-  const normalize = (value: CellValue) => {
-    if (value === null || value === undefined) return null
-    if (typeof value === 'number') return Number(value)
-    if (typeof value === 'boolean') return value ? 1 : 0
-    const asNum = Number(value)
-    if (!Number.isNaN(asNum) && String(value).trim() !== '') return asNum
-    return String(value)
-  }
-
-  for (let r = 0; r < expectedRows.length; r += 1) {
-    for (let c = 0; c < expectedColumns.length; c += 1) {
-      if (normalize(actual.rows[r][c]) !== normalize(expectedRows[r][c])) {
-        return false
+  if (orderSensitive) {
+    for (let r = 0; r < expectedRows.length; r += 1) {
+      for (let c = 0; c < expectedColumns.length; c += 1) {
+        if (normalizeCell(actual.rows[r][c]) !== normalizeCell(expectedRows[r][c])) {
+          return false
+        }
       }
     }
+    return true
   }
-  return true
+
+  const counts = new Map<string, number>()
+  for (const row of expectedRows) {
+    const key = rowKey(row)
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  for (const row of actual.rows) {
+    const key = rowKey(row)
+    const n = counts.get(key)
+    if (!n) return false
+    if (n === 1) counts.delete(key)
+    else counts.set(key, n - 1)
+  }
+  return counts.size === 0
+}
+
+export function resultsEqualQueries(
+  actual: QueryResult,
+  expected: QueryResult,
+  actualSql: string,
+  expectedSql: string,
+): boolean {
+  const orderSensitive = sqlHasOrderBy(actualSql) || sqlHasOrderBy(expectedSql)
+  return resultsEqual(actual, expected.columns, expected.rows, orderSensitive)
 }

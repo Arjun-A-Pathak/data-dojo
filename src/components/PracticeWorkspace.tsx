@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Database } from 'sql.js'
 import { seedSchemaSql } from '../data/seedSchema'
 import { mergeQuestions } from '../data/questionBank'
 import {
   addCustomQuestion,
+  bulkUpsertCustomQuestions,
   deleteCustomQuestion,
   loadCustomQuestions,
+  resolveStoreMode,
+  updateCustomQuestion,
 } from '../lib/customQuestions'
 import {
   loadProgress,
@@ -14,7 +17,9 @@ import {
   recordAttempt,
   type ProgressMap,
 } from '../lib/progress'
+import { celebrateCorrect } from '../lib/celebrate'
 import { filterTableSnapshots, inferRelatedTables } from '../lib/relatedTables'
+import { runSqlOnServer } from '../lib/sqlApi'
 import {
   adaptSqlForEngine,
   dialectLabels,
@@ -26,7 +31,7 @@ import {
 import {
   createDatabase,
   getAllTableSnapshots,
-  resultsEqual,
+  resultsEqualQueries,
   runQuery,
   runStatements,
 } from '../lib/sqlEngine'
@@ -51,11 +56,11 @@ interface PracticeWorkspaceProps {
 
 export function PracticeWorkspace({ session, onLogout }: PracticeWorkspaceProps) {
   const [mode, setMode] = useState<AppMode>('challenge')
-  const [customQuestions, setCustomQuestions] = useState(() => loadCustomQuestions())
+  const [customQuestions, setCustomQuestions] = useState<BankQuestion[]>([])
   const questions = useMemo(() => mergeQuestions(customQuestions), [customQuestions])
   const [questionId, setQuestionId] = useState(questions[0]?.id ?? 'q001')
   const [filter, setFilter] = useState('')
-  const [progress, setProgress] = useState<ProgressMap>(() => loadProgress(session.email))
+  const [progress, setProgress] = useState<ProgressMap>({})
   const [db, setDb] = useState<Database | null>(null)
   const [sql, setSql] = useState('-- Write your SQL solution here\n')
   const [tables, setTables] = useState<TableSnapshot[]>([])
@@ -66,6 +71,16 @@ export function PracticeWorkspace({ session, onLogout }: PracticeWorkspaceProps)
   const [showSolution, setShowSolution] = useState(false)
   const [matchState, setMatchState] = useState<boolean | null>(null)
   const [dialect, setDialect] = useState<SqlDialect>(() => loadDialect())
+  const [engineNote, setEngineNote] = useState<string | null>(null)
+  const celebratedMatch = useRef(false)
+
+  useEffect(() => {
+    if (matchState === true && !celebratedMatch.current) {
+      celebratedMatch.current = true
+      celebrateCorrect()
+    }
+    if (matchState !== true) celebratedMatch.current = false
+  }, [matchState])
 
   const question = useMemo(
     () => questions.find((q) => q.id === questionId) ?? questions[0],
@@ -82,12 +97,20 @@ export function PracticeWorkspace({ session, onLogout }: PracticeWorkspaceProps)
     return filterTableSnapshots(tables, relatedTables)
   }, [mode, tables, relatedTables])
 
+  useEffect(() => {
+    void (async () => {
+      setProgress(await loadProgress(session.id, session.email))
+      setCustomQuestions(await loadCustomQuestions())
+    })()
+  }, [session.id, session.email])
+
   async function bootDatabase(starter?: string) {
     setLoading(true)
     setError(null)
     setSteps([])
     setMatchState(null)
     setShowSolution(false)
+    setEngineNote(null)
     try {
       const database = await createDatabase(seedSchemaSql)
       setDb(database)
@@ -112,31 +135,13 @@ export function PracticeWorkspace({ session, onLogout }: PracticeWorkspaceProps)
     setError(null)
     setMatchState(null)
     setShowSolution(false)
-  }, [questionId, question])
+    // Fresh DB when switching questions — prevent mutation leakage
+    void bootDatabase(question.starterSql)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [questionId])
 
   function refreshTables(database: Database) {
     setTables(getAllTableSnapshots(database))
-  }
-
-  function compareToSolution(database: Database, userSql: string): boolean | null {
-    if (!question) return null
-    if (question.expectedColumns && question.expectedRows) {
-      try {
-        const actual = runQuery(database, userSql)
-        return resultsEqual(actual, question.expectedColumns, question.expectedRows)
-      } catch {
-        return false
-      }
-    }
-    try {
-      const expectedSql = adaptSqlForEngine(question.solutionSql, dialect)
-      const actualSql = adaptSqlForEngine(userSql, dialect)
-      const expected = runQuery(database, expectedSql)
-      const actual = runQuery(database, actualSql)
-      return resultsEqual(actual, expected.columns, expected.rows)
-    } catch {
-      return null
-    }
   }
 
   function handleDialectChange(next: SqlDialect) {
@@ -147,15 +152,69 @@ export function PracticeWorkspace({ session, onLogout }: PracticeWorkspaceProps)
     setError(null)
   }
 
-  function runQueryAndExplain() {
+  async function runQueryAndExplain() {
     if (!db || !question) return
     setBusy(true)
     setError(null)
     try {
-      const engineSql = adaptSqlForEngine(sql, dialect)
-      const firstWord = engineSql.trim().split(/\s+/)[0]?.toUpperCase() ?? ''
+      const firstWord = sql.trim().split(/\s+/)[0]?.toUpperCase() ?? ''
       const isSelect = firstWord === 'SELECT' || firstWord === 'WITH'
+      const runMode = mode === 'sandbox' ? 'sandbox' : 'challenge'
 
+      const server = await runSqlOnServer({
+        sql,
+        solutionSql: mode === 'challenge' ? question.solutionSql : undefined,
+        mode: runMode,
+        dialect,
+      })
+
+      if (!server.error && (server.result || server.tables)) {
+        setEngineNote(
+          mode === 'sandbox'
+            ? 'Each Run uses an isolated Postgres transaction; Reset reloads the shared seed.'
+            : 'Ran on live PostgreSQL (isolated transaction)',
+        )
+        if (server.tables?.length) setTables(server.tables)
+        if (!isSelect) {
+          setSteps([])
+          setMatchState(null)
+          // Also apply locally for viz tables
+          try {
+            runStatements(db, adaptSqlForEngine(sql, dialect))
+            refreshTables(db)
+          } catch {
+            /* ignore local ddl mismatch */
+          }
+          return
+        }
+
+        const actual = server.result ?? { columns: [], rows: [] }
+        setMatchState(typeof server.match === 'boolean' ? server.match : null)
+        const engineSql = adaptSqlForEngine(sql, dialect)
+        const explained = explainQuerySteps(db, engineSql, actual)
+        setSteps(explained.steps)
+        setError(explained.error ?? null)
+        if (mode === 'challenge') {
+          setProgress(
+            await recordAttempt(
+              session.id,
+              question.id,
+              typeof server.match === 'boolean' ? server.match : null,
+            ),
+          )
+        }
+        return
+      }
+
+      if (server.error && server.code !== 'NO_DATABASE') {
+        setError(server.error)
+        setSteps([])
+        return
+      }
+
+      // Local sql.js fallback
+      setEngineNote('Using the offline practice engine — results still check against expected output.')
+      const engineSql = adaptSqlForEngine(sql, dialect)
       if (!isSelect) {
         runStatements(db, engineSql)
         refreshTables(db)
@@ -164,13 +223,22 @@ export function PracticeWorkspace({ session, onLogout }: PracticeWorkspaceProps)
         return
       }
 
-      const matched = mode === 'challenge' ? compareToSolution(db, sql) : null
+      let matched: boolean | null = null
+      if (mode === 'challenge') {
+        try {
+          const expected = runQuery(db, adaptSqlForEngine(question.solutionSql, dialect))
+          const actual = runQuery(db, engineSql)
+          matched = resultsEqualQueries(actual, expected, sql, question.solutionSql)
+        } catch {
+          matched = null
+        }
+      }
       const explained = explainQuerySteps(db, engineSql)
       setSteps(explained.steps)
       setError(explained.error ?? null)
       setMatchState(matched)
       if (mode === 'challenge') {
-        setProgress(recordAttempt(session.email, question.id, matched))
+        setProgress(await recordAttempt(session.id, question.id, matched))
       }
       refreshTables(db)
     } catch (err) {
@@ -186,17 +254,26 @@ export function PracticeWorkspace({ session, onLogout }: PracticeWorkspaceProps)
     setMode('challenge')
   }
 
-  function handleAddQuestion(q: BankQuestion) {
-    const next = addCustomQuestion(q)
-    setCustomQuestions(next)
+  async function handleAddQuestion(q: BankQuestion) {
+    setCustomQuestions(await addCustomQuestion(q, session.id))
   }
 
-  function handleDeleteQuestion(id: string) {
-    const next = deleteCustomQuestion(id)
+  async function handleUpdateQuestion(q: BankQuestion) {
+    setCustomQuestions(await updateCustomQuestion(q, session.id))
+  }
+
+  async function handleDeleteQuestion(id: string) {
+    const next = await deleteCustomQuestion(id)
     setCustomQuestions(next)
     if (questionId === id && next.length === 0) {
       setQuestionId(questions[0]?.id ?? 'q001')
     }
+  }
+
+  async function handleBulkImport(qs: BankQuestion[]) {
+    const summary = await bulkUpsertCustomQuestions(qs, session.id)
+    setCustomQuestions(summary.questions)
+    return summary
   }
 
   if (!question) {
@@ -242,7 +319,7 @@ export function PracticeWorkspace({ session, onLogout }: PracticeWorkspaceProps)
           </div>
           <div className="topbar-actions">
             <label className="dialect-picker">
-              <span>Database</span>
+              <span>SQL style</span>
               <select
                 value={dialect}
                 onChange={(e) => handleDialectChange(e.target.value as SqlDialect)}
@@ -272,8 +349,14 @@ export function PracticeWorkspace({ session, onLogout }: PracticeWorkspaceProps)
           session.isAdmin ? (
             <AdminPanel
               customQuestions={customQuestions}
+              storeMode={resolveStoreMode()}
+              onRefresh={() => {
+                void loadCustomQuestions().then(setCustomQuestions)
+              }}
               onAdd={handleAddQuestion}
+              onUpdate={handleUpdateQuestion}
               onDelete={handleDeleteQuestion}
+              onBulkImport={handleBulkImport}
             />
           ) : (
             <div className="error-banner">Admin access required.</div>
@@ -282,16 +365,19 @@ export function PracticeWorkspace({ session, onLogout }: PracticeWorkspaceProps)
 
         {mode === 'challenge' || mode === 'sandbox' ? (
           loading ? (
-            <div className="loading-state">Loading SQLite engine…</div>
+            <div className="loading-state">Loading practice engine…</div>
           ) : (
             <>
+              {engineNote ? <div className="muted" style={{ padding: '0 1rem' }}>{engineNote}</div> : null}
               <section className="panel raw-panel">
                 <header className="section-head">
                   <h2>1. Raw data</h2>
                   <p>
                     {mode === 'challenge' && relatedTables.length
                       ? `Only tables needed for this question: ${relatedTables.join(', ')}.`
-                      : 'Shared tables from the SQL practice bank.'}
+                      : mode === 'sandbox'
+                        ? 'Each Run uses an isolated schema; Reset starts from the shared seed.'
+                        : 'Shared tables from the SQL practice bank.'}
                   </p>
                 </header>
                 <div className="raw-grid scrollable">
@@ -306,11 +392,7 @@ export function PracticeWorkspace({ session, onLogout }: PracticeWorkspaceProps)
                         </div>
                         <DataTable
                           columns={table.columns}
-                          rows={
-                            mode === 'challenge'
-                              ? table.rows
-                              : table.rows.slice(0, 8)
-                          }
+                          rows={mode === 'challenge' ? table.rows : table.rows.slice(0, 8)}
                           compact
                         />
                         {mode !== 'challenge' && table.rows.length > 8 ? (
@@ -328,8 +410,8 @@ export function PracticeWorkspace({ session, onLogout }: PracticeWorkspaceProps)
                     <h2>2. Write SQL ({dialectLabels[dialect]})</h2>
                     <p>
                       {mode === 'challenge'
-                        ? `Write ${dialectLabels[dialect]}-style SQL. Run to see JOIN / WHERE / aggregation methods.`
-                        : `Write ${dialectLabels[dialect]}-style SQL against the shared tables.`}
+                        ? 'Live engine is PostgreSQL. MySQL style is translated before run.'
+                        : 'Sandbox DDL/DML runs in an isolated transaction that rolls back after each Run.'}
                     </p>
                   </div>
                   <div className="editor-actions">
@@ -347,7 +429,7 @@ export function PracticeWorkspace({ session, onLogout }: PracticeWorkspaceProps)
                             type="button"
                             className="ghost-btn"
                             onClick={() =>
-                              setProgress(markUnsolved(session.email, question.id))
+                              void markUnsolved(session.id, question.id).then(setProgress)
                             }
                           >
                             Mark unsolved
@@ -357,7 +439,7 @@ export function PracticeWorkspace({ session, onLogout }: PracticeWorkspaceProps)
                             type="button"
                             className="ghost-btn"
                             onClick={() =>
-                              setProgress(markSolved(session.email, question.id))
+                              void markSolved(session.id, question.id).then(setProgress)
                             }
                           >
                             Mark solved
@@ -375,7 +457,7 @@ export function PracticeWorkspace({ session, onLogout }: PracticeWorkspaceProps)
                     <button
                       type="button"
                       className="primary-btn"
-                      onClick={runQueryAndExplain}
+                      onClick={() => void runQueryAndExplain()}
                       disabled={busy}
                     >
                       {busy ? 'Running…' : 'Run & explain'}
@@ -399,8 +481,7 @@ export function PracticeWorkspace({ session, onLogout }: PracticeWorkspaceProps)
                     ) : null}
                     {matchState === null && steps.length > 0 ? (
                       <span className="muted">
-                        Auto-check unavailable for this PostgreSQL-only solution — mark solved
-                        manually when ready.
+                        Auto-check unavailable for this solution — mark solved manually when ready.
                       </span>
                     ) : null}
                   </div>
@@ -425,7 +506,11 @@ export function PracticeWorkspace({ session, onLogout }: PracticeWorkspaceProps)
                 ) : null}
               </section>
 
-              <ExecutionSteps steps={steps} error={error} matchState={matchState} />
+              <ExecutionSteps
+                steps={steps}
+                error={error}
+                hasRun={matchState !== null || Boolean(error)}
+              />
             </>
           )
         ) : null}

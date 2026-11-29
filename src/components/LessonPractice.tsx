@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQueryState } from 'nuqs'
 import type { Database } from 'sql.js'
-import { getLessonByQuestionId, curriculumLessons } from '../data/curriculum'
+import { buildCurriculum } from '../data/curriculum'
 import { seedSchemaSql } from '../data/seedSchema'
 import { solutionFor, starterFor, type SolveLanguage } from '../lib/codeTemplates'
-import { runPracticeScript } from '../lib/dataframeRuntime'
+import { getPyodideRuntime, runPythonPractice } from '../lib/dataframeRuntime'
+import { datasetsToSql, listDatasetsForQuestion } from '../lib/datasets'
 import {
   loadProgress,
   markSolved,
@@ -12,6 +14,7 @@ import {
   type ProgressMap,
 } from '../lib/progress'
 import { filterTableSnapshots, inferRelatedTables } from '../lib/relatedTables'
+import { bootstrapSqlSession, runSqlOnServer } from '../lib/sqlApi'
 import {
   adaptSqlForEngine,
   dialectLabels,
@@ -22,12 +25,31 @@ import {
 import {
   createDatabase,
   getAllTableSnapshots,
-  resultsEqual,
+  resultsEqualQueries,
   runQuery,
 } from '../lib/sqlEngine'
+import {
+  ENGINE_DOWN,
+  ENGINE_SIGN_IN,
+  EXPECTED_MISSING,
+  LIVE_RUN,
+  LIVE_TABLES,
+  MATCH_OK,
+  MISMATCH,
+  OFFLINE_RUN,
+  OFFLINE_TABLES,
+  PANDAS_HINT,
+  PANDAS_LIVE,
+  PANDAS_OFFLINE,
+  PYSPARK_HINT,
+  PYSPARK_LIVE,
+  PYSPARK_OFFLINE,
+} from '../lib/learnerCopy'
+import { celebrateCorrect } from '../lib/celebrate'
+import { isLessonPremium } from '../lib/premium'
+import { urlLang } from '../lib/urlState'
 import { explainQuerySteps } from '../lib/stepVisualizer'
-import type { ExecutionStep, QueryResult, SessionUser, TableSnapshot } from '../types'
-import { hasPremium, isLessonPremium } from '../lib/premium'
+import type { BankQuestion, ExecutionStep, QueryResult, SessionUser, TableSnapshot } from '../types'
 import { DataTable } from './DataTable'
 import { ExecutionSteps } from './ExecutionSteps'
 import { SiteHeader } from './SiteHeader'
@@ -35,23 +57,34 @@ import { SiteHeader } from './SiteHeader'
 interface LessonPracticeProps {
   session: SessionUser
   questionId: string
+  customQuestions?: BankQuestion[]
   onBack: () => void
+  onOpenProgress?: () => void
+  onOpenAdmin?: () => void
+  onPremium?: () => void
   onLogout: () => void
   onChangeQuestion: (id: string) => void
+  onProgressChange?: (progress: ProgressMap) => void
 }
 
 export function LessonPractice({
   session,
   questionId,
+  customQuestions = [],
   onBack,
+  onOpenProgress,
+  onOpenAdmin,
+  onPremium,
   onLogout,
   onChangeQuestion,
+  onProgressChange,
 }: LessonPracticeProps) {
-  const lesson = getLessonByQuestionId(questionId) ?? curriculumLessons[0]
+  const { lessons } = useMemo(() => buildCurriculum(customQuestions), [customQuestions])
+  const lesson = lessons.find((l) => l.question.id === questionId) ?? lessons[0]
   const question = lesson.question
 
-  const [progress, setProgress] = useState<ProgressMap>(() => loadProgress(session.email))
-  const [language, setLanguage] = useState<SolveLanguage>('sql')
+  const [progress, setProgress] = useState<ProgressMap>({})
+  const [language, setLanguage] = useQueryState('lang', urlLang)
   const [dialect, setDialect] = useState<SqlDialect>(() => loadDialect())
   const [code, setCode] = useState(() => starterFor(question, 'sql', loadDialect()))
   const [db, setDb] = useState<Database | null>(null)
@@ -64,19 +97,38 @@ export function LessonPractice({
   const [showSolution, setShowSolution] = useState(false)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [engineNote, setEngineNote] = useState<string | null>(null)
+  const [datasetTables, setDatasetTables] = useState<string[]>([])
+  const celebratedMatch = useRef(false)
 
-  const relatedTables = useMemo(() => inferRelatedTables(question), [question])
+  useEffect(() => {
+    if (matchState === true && !celebratedMatch.current) {
+      celebratedMatch.current = true
+      celebrateCorrect()
+    }
+    if (matchState !== true) celebratedMatch.current = false
+  }, [matchState])
+
+  const relatedTables = useMemo(() => {
+    const inferred = inferRelatedTables(question)
+    if (!datasetTables.length) return inferred
+    return [...new Set([...datasetTables, ...inferred])]
+  }, [question, datasetTables])
   const visibleTables = useMemo(
     () => filterTableSnapshots(tables, relatedTables),
     [tables, relatedTables],
   )
 
-  const lessonIndex = curriculumLessons.findIndex((l) => l.question.id === question.id)
-  const prev = lessonIndex > 0 ? curriculumLessons[lessonIndex - 1] : null
+  const lessonIndex = lessons.findIndex((l) => l.question.id === question.id)
+  const prev = lessonIndex > 0 ? lessons[lessonIndex - 1] : null
   const next =
-    lessonIndex >= 0 && lessonIndex < curriculumLessons.length - 1
-      ? curriculumLessons[lessonIndex + 1]
-      : null
+    lessonIndex >= 0 && lessonIndex < lessons.length - 1 ? lessons[lessonIndex + 1] : null
+
+  const premium = session.isPremium || session.isAdmin
+
+  useEffect(() => {
+    void loadProgress(session.id, session.email).then(setProgress)
+  }, [session.id, session.email])
 
   useEffect(() => {
     let cancelled = false
@@ -87,19 +139,54 @@ export function LessonPractice({
       setMatchState(null)
       setShowSolution(false)
       setSteps([])
+      setExpected(null)
+      setEngineNote(null)
+      setDb(null)
       try {
-        const database = await createDatabase(seedSchemaSql)
+        const datasets = await listDatasetsForQuestion(question.id)
+        const datasetSql = datasetsToSql(datasets)
+        setDatasetTables(datasets.map((d) => d.tableName))
+        setCode(starterFor(question, language, dialect))
+
+        // Prefer Postgres backend for tables + expected output
+        const boot = await bootstrapSqlSession({
+          dialect,
+          solutionSql: question.solutionSql,
+          extraSetupSql: datasetSql || undefined,
+        })
+        if (cancelled) return
+
+        if (boot.tables?.length && !boot.error) {
+          setTables(boot.tables)
+          if (boot.expected) setExpected(boot.expected)
+          setEngineNote(LIVE_TABLES)
+          // Optional local copy for step visualizer only
+          try {
+            const setupSql = datasetSql
+              ? `${seedSchemaSql}\n${datasetSql}`
+              : seedSchemaSql
+            setDb(await createDatabase(setupSql))
+          } catch {
+            /* step viz optional */
+          }
+          return
+        }
+
+        // Fallback: in-browser sql.js (API down or DATABASE_URL broken)
+        const setupSql = datasetSql ? `${seedSchemaSql}\n${datasetSql}` : seedSchemaSql
+        const database = await createDatabase(setupSql)
         if (cancelled) return
         setDb(database)
-        const snaps = getAllTableSnapshots(database)
-        setTables(snaps)
+        setTables(getAllTableSnapshots(database))
         try {
           const adapted = adaptSqlForEngine(question.solutionSql, dialect)
           setExpected(runQuery(database, adapted))
         } catch {
           setExpected(null)
         }
-        setCode(starterFor(question, language, dialect))
+        setEngineNote(
+          boot.code === 'DB_AUTH' ? ENGINE_SIGN_IN : OFFLINE_TABLES,
+        )
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load database')
       } finally {
@@ -122,13 +209,23 @@ export function LessonPractice({
     setError(null)
   }, [language, dialect, question])
 
+  useEffect(() => {
+    if (language !== 'sql') {
+      void getPyodideRuntime().catch(() => undefined)
+    }
+  }, [language])
+
   function handleDialectChange(nextDialect: SqlDialect) {
     setDialect(nextDialect)
     saveDialect(nextDialect)
   }
 
-  function run() {
-    if (!db) return
+  async function applyProgress(next: ProgressMap) {
+    setProgress(next)
+    onProgressChange?.(next)
+  }
+
+  async function run() {
     setBusy(true)
     setError(null)
     setUserOutput(null)
@@ -136,32 +233,102 @@ export function LessonPractice({
     try {
       let actual: QueryResult
       if (language === 'sql') {
+        const datasets = await listDatasetsForQuestion(question.id)
+        const extraSetupSql = datasetsToSql(datasets) || undefined
+        const server = await runSqlOnServer({
+          sql: code,
+          solutionSql: question.solutionSql,
+          mode: 'challenge',
+          dialect,
+          extraSetupSql,
+        })
+
+        if (server.result && !server.error) {
+          actual = server.result
+          if (server.expected) setExpected(server.expected)
+          setMatchState(typeof server.match === 'boolean' ? server.match : null)
+          setEngineNote(LIVE_RUN)
+          if (db) {
+            const engineSql = adaptSqlForEngine(code, dialect)
+            const explained = explainQuerySteps(db, engineSql, actual)
+            setSteps(explained.steps)
+            if (explained.error) setError(explained.error)
+          } else {
+            setSteps([])
+          }
+          await applyProgress(
+            await recordAttempt(
+              session.id,
+              question.id,
+              typeof server.match === 'boolean' ? server.match : null,
+            ),
+          )
+          setUserOutput(actual)
+          return
+        }
+
+        if (
+          server.error &&
+          server.code !== 'NO_DATABASE' &&
+          server.code !== 'DB_AUTH' &&
+          server.code !== 'DB_NETWORK'
+        ) {
+          setError(server.error)
+          setSteps([])
+          return
+        }
+
+        if (!db) {
+          setError(server.code === 'DB_AUTH' ? ENGINE_SIGN_IN : ENGINE_DOWN)
+          setSteps([])
+          return
+        }
+
+        // Local fallback
         const engineSql = adaptSqlForEngine(code, dialect)
         actual = runQuery(db, engineSql)
-        const explained = explainQuerySteps(db, engineSql)
+        const explained = explainQuerySteps(db, engineSql, actual)
         setSteps(explained.steps)
         if (explained.error) setError(explained.error)
+        setEngineNote(server.code === 'DB_AUTH' ? ENGINE_SIGN_IN : OFFLINE_RUN)
+
+        let matched: boolean | null = null
+        if (expected) {
+          matched = resultsEqualQueries(actual, expected, code, question.solutionSql)
+        } else {
+          try {
+            const exp = runQuery(db, adaptSqlForEngine(question.solutionSql, dialect))
+            setExpected(exp)
+            matched = resultsEqualQueries(actual, exp, code, question.solutionSql)
+          } catch {
+            matched = null
+          }
+        }
+        setMatchState(matched)
+        await applyProgress(await recordAttempt(session.id, question.id, matched))
       } else {
-        actual = runPracticeScript(code, visibleTables, language)
+        setEngineNote(language === 'pandas' ? PANDAS_HINT : PYSPARK_HINT)
+        const pyOut = await runPythonPractice(code, visibleTables, language)
+        actual = pyOut.result
         setSteps([])
+        setEngineNote(
+          pyOut.engine === 'server-pandas'
+            ? language === 'pandas'
+              ? PANDAS_LIVE
+              : PYSPARK_LIVE
+            : language === 'pandas'
+              ? PANDAS_OFFLINE
+              : PYSPARK_OFFLINE,
+        )
+        let matched: boolean | null = null
+        if (expected) {
+          matched = resultsEqualQueries(actual, expected, code, question.solutionSql)
+        }
+        setMatchState(matched)
+        await applyProgress(await recordAttempt(session.id, question.id, matched))
       }
 
       setUserOutput(actual)
-
-      let matched: boolean | null = null
-      if (expected) {
-        matched = resultsEqual(actual, expected.columns, expected.rows)
-      } else {
-        try {
-          const exp = runQuery(db, adaptSqlForEngine(question.solutionSql, dialect))
-          setExpected(exp)
-          matched = resultsEqual(actual, exp.columns, exp.rows)
-        } catch {
-          matched = null
-        }
-      }
-      setMatchState(matched)
-      setProgress(recordAttempt(session.email, question.id, matched))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Execution failed')
       setSteps([])
@@ -170,9 +337,31 @@ export function LessonPractice({
     }
   }
 
-  const solved = Boolean(progress[question.id]?.solved)
+  const runRef = useRef(run)
+  runRef.current = run
 
-  const premium = hasPremium(session.email) || session.isAdmin
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (!(event.metaKey || event.ctrlKey) || event.key !== 'Enter') return
+      event.preventDefault()
+      void runRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const solved = Boolean(progress[question.id]?.solved)
+  const nextUnsolved =
+    lessons.find((l, i) => i > lessonIndex && !progress[l.question.id]?.solved) ??
+    lessons.find((l) => !progress[l.question.id]?.solved)
+  const jumpTarget =
+    nextUnsolved && nextUnsolved.question.id !== question.id ? nextUnsolved : next
+  const canMarkSolved =
+    matchState === true || (expected === null && userOutput !== null && !loading)
+  const shortcut = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+    ? '⌘↵'
+    : 'Ctrl+Enter'
+
   if (isLessonPremium(lesson.level) && !premium) {
     return (
       <div className="dl-shell">
@@ -181,16 +370,25 @@ export function LessonPractice({
           isPremium={false}
           active="learn"
           onLearn={onBack}
-          onPremium={onBack}
+          onProgress={onOpenProgress}
+          onAdmin={onOpenAdmin}
+          onPremium={onPremium ?? onBack}
           onLogout={onLogout}
         />
         <div className="dl-main">
-          <div className="warn-banner">
-            This lesson requires Premium. Go back and unlock Premium to continue.
+          <div className="warn-banner" role="status">
+            This lesson is on the Premium track. Unlock Premium to continue, or pick an Easy lesson.
           </div>
-          <button type="button" className="dl-cta" onClick={onBack}>
-            Back to lessons
-          </button>
+          <div className="lesson-nav-btns">
+            <button type="button" className="dl-ghost" onClick={onBack}>
+              Back to lessons
+            </button>
+            {onPremium ? (
+              <button type="button" className="dl-cta" onClick={onPremium}>
+                Unlock Premium
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
     )
@@ -203,8 +401,9 @@ export function LessonPractice({
         isPremium={premium}
         active="learn"
         onLearn={onBack}
-        onPractice={onBack}
-        onPremium={() => undefined}
+        onProgress={onOpenProgress}
+        onAdmin={onOpenAdmin}
+        onPremium={onPremium ?? onBack}
         onLogout={onLogout}
       />
       <div className="lesson-subbar">
@@ -214,34 +413,51 @@ export function LessonPractice({
         <div className="dl-lesson-pill">
           Lesson {lesson.lessonCode} · {question.difficulty}
         </div>
-        <label className="dialect-picker">
-          <span>SQL dialect</span>
-          <select
-            value={dialect}
-            onChange={(e) => handleDialectChange(e.target.value as SqlDialect)}
-          >
-            <option value="postgresql">{dialectLabels.postgresql}</option>
-            <option value="mysql">{dialectLabels.mysql}</option>
-          </select>
-        </label>
+        <div className="lesson-subbar-controls">
+          <label className="dialect-picker">
+            <span>Language</span>
+            <select
+              value={language}
+              aria-label="Practice language"
+              onChange={(e) => void setLanguage(e.target.value as SolveLanguage)}
+            >
+              <option value="sql">SQL</option>
+              <option value="pandas">Pandas</option>
+              <option value="pyspark">PySpark</option>
+            </select>
+          </label>
+          {language === 'sql' ? (
+            <label className="dialect-picker">
+              <span>SQL style</span>
+              <select
+                value={dialect}
+                aria-label="SQL style"
+                onChange={(e) => handleDialectChange(e.target.value as SqlDialect)}
+              >
+                <option value="postgresql">{dialectLabels.postgresql}</option>
+                <option value="mysql">{dialectLabels.mysql}</option>
+              </select>
+            </label>
+          ) : null}
+        </div>
       </div>
 
       <div className="lesson-layout">
         <aside className="lesson-side">
-          <p className="dl-kicker">Question</p>
-          <h1>
-            {question.title} <span className="dl-emoji">{lesson.emoji}</span>
-          </h1>
+          <h1>{question.title}</h1>
           <p className="lesson-prompt">{question.prompt}</p>
 
-          <div className={`lesson-status ${solved ? 'ok' : ''}`}>
+          <div className={`lesson-status ${solved ? 'ok' : ''}`} role="status">
             {solved ? 'Solved' : 'Not solved yet'}
           </div>
+          {engineNote ? <p className="muted">{engineNote}</p> : null}
 
           <section className="lesson-block">
             <h2>Input tables</h2>
             {loading ? (
-              <p className="muted">Loading…</p>
+              <p className="muted" role="status">
+                Loading practice tables…
+              </p>
             ) : (
               visibleTables.map((table) => (
                 <div key={table.name} className="lesson-table">
@@ -257,13 +473,14 @@ export function LessonPractice({
           <section className="lesson-block expected-block">
             <h2>Expected output</h2>
             <p className="muted">Your result should match this table.</p>
-            {expected ? (
+            {loading ? (
+              <p className="muted" role="status">
+                Loading expected output…
+              </p>
+            ) : expected ? (
               <DataTable columns={expected.columns} rows={expected.rows} compact />
             ) : (
-              <p className="muted">
-                Expected output unavailable for this dialect feature — use Show
-                solution and Mark solved when ready.
-              </p>
+              <p className="muted">{EXPECTED_MISSING}</p>
             )}
           </section>
 
@@ -279,27 +496,25 @@ export function LessonPractice({
             <button
               type="button"
               className="dl-cta small"
-              disabled={!next}
-              onClick={() => next && onChangeQuestion(next.question.id)}
+              disabled={!jumpTarget}
+              onClick={() => jumpTarget && onChangeQuestion(jumpTarget.question.id)}
             >
-              Next →
+              {jumpTarget && jumpTarget !== next ? 'Next unsolved →' : 'Next →'}
             </button>
           </div>
         </aside>
 
         <main className="lesson-main">
-          <div className="lang-tabs">
-            {(['sql', 'pandas', 'pyspark'] as SolveLanguage[]).map((lang) => (
-              <button
-                key={lang}
-                type="button"
-                className={language === lang ? 'active' : ''}
-                onClick={() => setLanguage(lang)}
-              >
-                {lang === 'sql' ? 'SQL' : lang === 'pandas' ? 'Pandas' : 'PySpark'}
-              </button>
-            ))}
-          </div>
+          {language === 'pandas' ? (
+            <div className="success-banner" role="status">
+              {PANDAS_HINT}
+            </div>
+          ) : null}
+          {language === 'pyspark' ? (
+            <div className="success-banner" role="status">
+              {PYSPARK_HINT}
+            </div>
+          ) : null}
 
           <div className="editor-toolbar">
             <button type="button" className="ghost-btn" onClick={() => setShowSolution((v) => !v)}>
@@ -309,7 +524,9 @@ export function LessonPractice({
               <button
                 type="button"
                 className="ghost-btn"
-                onClick={() => setProgress(markUnsolved(session.email, question.id))}
+                onClick={() =>
+                  void markUnsolved(session.id, question.id).then(applyProgress)
+                }
               >
                 Mark unsolved
               </button>
@@ -317,13 +534,27 @@ export function LessonPractice({
               <button
                 type="button"
                 className="ghost-btn"
-                onClick={() => setProgress(markSolved(session.email, question.id))}
+                disabled={!canMarkSolved}
+                title={
+                  canMarkSolved
+                    ? undefined
+                    : 'Run a query that matches expected output first'
+                }
+                onClick={() =>
+                  void markSolved(session.id, question.id).then(applyProgress)
+                }
               >
                 Mark solved
               </button>
             )}
-            <button type="button" className="primary-btn" onClick={run} disabled={busy || loading}>
-              {busy ? 'Running…' : 'Run'}
+            <button
+              type="button"
+              className="primary-btn"
+              onClick={() => void run()}
+              disabled={busy || loading}
+              aria-keyshortcuts="Meta+Enter Control+Enter"
+            >
+              {busy ? 'Running…' : `Run ${shortcut}`}
             </button>
           </div>
 
@@ -346,12 +577,20 @@ export function LessonPractice({
             </div>
           ) : null}
 
-          {error ? <div className="error-banner">{error}</div> : null}
+          {error ? (
+            <div className="error-banner" role="alert">
+              {error}
+            </div>
+          ) : null}
           {matchState === true ? (
-            <div className="success-banner">Correct — matches expected output</div>
+            <div className="success-banner" role="status">
+              {MATCH_OK}
+            </div>
           ) : null}
           {matchState === false ? (
-            <div className="warn-banner">Ran, but does not match expected output yet</div>
+            <div className="warn-banner" role="status">
+              {MISMATCH}
+            </div>
           ) : null}
 
           {userOutput ? (
@@ -362,14 +601,11 @@ export function LessonPractice({
           ) : null}
 
           {language === 'sql' ? (
-            <ExecutionSteps steps={steps} error={null} matchState={null} />
-          ) : (
-            <p className="muted lang-hint">
-              Pandas / PySpark run on a lightweight practice runtime. Assign your
-              final frame to <code>result</code>. Output is checked against the SQL
-              expected table.
-            </p>
-          )}
+            <ExecutionSteps
+              steps={steps}
+              hasRun={Boolean(userOutput) || Boolean(error) || matchState !== null}
+            />
+          ) : null}
         </main>
       </div>
     </div>

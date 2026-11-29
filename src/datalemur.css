@@ -4,6 +4,7 @@
   min-height: 100vh;
   background: #f7faf9;
   color: #10231c;
+  overflow-x: clip;
 }
 
 /* Top nav — DataLemur-style */
@@ -17,6 +18,7 @@
 
 .dd-topnav-inner {
   max-width: 1200px;
+  width: 100%;
   margin: 0 auto;
   padding: 0.7rem 1.25rem;
   display: flex;
@@ -282,7 +284,8 @@
 }
 
 .dl-nav-inner {
-  max-width: 1120px;
+  max-width: 1200px;
+  width: 100%;
   margin: 0 auto;
   padding: 0.85rem 1.25rem;
   display: flex;
@@ -356,33 +359,23 @@
 }
 
 .dl-hero {
-  max-width: 1120px;
+  max-width: 1200px;
+  width: 100%;
   margin: 0 auto;
   padding: 2.5rem 1.25rem 1.5rem;
-  display: grid;
-  grid-template-columns: 1.2fr 0.8fr;
-  gap: 2rem;
-  align-items: center;
-}
-
-.dl-kicker {
-  margin: 0 0 0.6rem;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: #12805c;
 }
 
 .dl-hero h1 {
   margin: 0 0 0.75rem;
+  max-width: 18ch;
   font-size: clamp(2rem, 4vw, 3.2rem);
   line-height: 1.08;
   letter-spacing: -0.03em;
 }
 
-.dl-hero h2 {
+.dl-hero-lead {
   margin: 0 0 1.4rem;
+  max-width: 42rem;
   font-size: 1.15rem;
   font-weight: 500;
   color: #3f5d50;
@@ -434,9 +427,165 @@
 }
 
 .dl-main {
-  max-width: 1120px;
+  max-width: 1200px;
+  width: 100%;
+  min-width: 0;
   margin: 0 auto;
   padding: 0.5rem 1.25rem 3rem;
+}
+
+.dl-catalog-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.dl-toolbar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem 1rem;
+}
+
+.dl-search {
+  width: min(100%, 240px);
+  border: 1px solid #cfe0d7;
+  border-radius: 10px;
+  padding: 0.5rem 0.75rem;
+  background: #fff;
+  color: #10231c;
+}
+
+.dl-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.dl-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid #cfe0d7;
+  background: #fff;
+  color: #1f3d32;
+  border-radius: 999px;
+  padding: 0.4rem 0.85rem;
+  font-size: 0.88rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.dl-filter-chip:hover {
+  border-color: #12805c;
+}
+
+.dl-filter-chip.active {
+  background: #12805c;
+  border-color: #12805c;
+  color: #fff;
+}
+
+.dl-filter-count {
+  font-size: 0.75rem;
+  font-weight: 700;
+  opacity: 0.75;
+  background: rgba(0, 0, 0, 0.08);
+  border-radius: 999px;
+  padding: 0.05rem 0.4rem;
+}
+
+.dl-filter-chip.active .dl-filter-count {
+  background: rgba(255, 255, 255, 0.22);
+  opacity: 1;
+}
+
+.dl-diff-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 0.15rem 0.5rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.dl-diff-pill.basic {
+  color: #0f6b4c;
+  background: #d9f5e7;
+}
+
+.dl-diff-pill.intermediate {
+  color: #8a5a00;
+  background: #fff0cc;
+}
+
+.dl-diff-pill.advanced {
+  color: #8b1e2d;
+  background: #fde2e6;
+}
+
+.dl-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  margin-top: 1.75rem;
+  padding-top: 0.5rem;
+}
+
+.dl-page-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-right: 0.4rem;
+  color: #3c5a4e;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.dl-page-size select {
+  border: 1px solid #cfe0d7;
+  border-radius: 10px;
+  padding: 0.4rem 0.55rem;
+  background: #fff;
+  color: #1f3d32;
+  font-weight: 650;
+  font-size: 0.82rem;
+}
+
+.dl-page-btn,
+.dl-page-num {
+  border: 1px solid #cfe0d7;
+  background: #fff;
+  color: #1f3d32;
+  border-radius: 10px;
+  padding: 0.45rem 0.8rem;
+  font-size: 0.88rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.dl-page-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.dl-page-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.dl-page-num.active {
+  background: #12805c;
+  border-color: #12805c;
+  color: #fff;
 }
 
 .dl-section {
@@ -504,7 +653,7 @@
 }
 
 .dl-lesson h3 {
-  margin: 0 0 0.35rem;
+  margin: 0 0 0.7rem;
   font-size: 1.15rem;
 }
 
@@ -547,23 +696,39 @@
   gap: 0.75rem;
 }
 
+.lesson-subbar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
 /* Lesson practice */
 .lesson-layout {
+  width: 100%;
   max-width: 1240px;
+  min-width: 0;
   margin: 0 auto;
   padding: 1rem 1.25rem 2.5rem;
   display: grid;
-  grid-template-columns: 360px 1fr;
+  grid-template-columns: minmax(0, 22.5rem) minmax(0, 1fr);
   gap: 1.1rem;
   align-items: start;
 }
 
 .lesson-side,
 .lesson-main {
+  min-width: 0;
+  max-width: 100%;
   background: white;
   border: 1px solid #d5e5dd;
   border-radius: 18px;
   padding: 1.15rem 1.2rem;
+}
+
+.lesson-main {
+  overflow-x: auto;
 }
 
 .lesson-side {
@@ -619,7 +784,12 @@
 }
 
 .lesson-table {
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.85rem;
+  min-width: 0;
+}
+
+.lesson-table .table-wrap {
+  max-height: none;
 }
 
 .lesson-nav-btns {
@@ -627,29 +797,6 @@
   justify-content: space-between;
   gap: 0.6rem;
   margin-top: 1rem;
-}
-
-.lang-tabs {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.35rem;
-  margin-bottom: 0.85rem;
-  padding: 0.3rem;
-  border-radius: 14px;
-  background: #eef6f1;
-}
-
-.lang-tabs button {
-  border-radius: 10px;
-  padding: 0.7rem 0.5rem;
-  font-weight: 700;
-  color: #3f5d50;
-}
-
-.lang-tabs button.active {
-  background: white;
-  color: #0f6b4c;
-  box-shadow: 0 6px 16px rgba(16, 35, 28, 0.08);
 }
 
 .editor-toolbar {
@@ -660,7 +807,7 @@
 }
 
 .lesson-editor {
-  min-height: 280px;
+  min-height: clamp(26rem, calc(100vh - 20rem), 36rem);
 }
 
 .lang-hint {
@@ -674,9 +821,8 @@
 }
 
 @media (max-width: 980px) {
-  .dl-hero,
   .lesson-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .lesson-side {
@@ -685,14 +831,16 @@
     max-height: none;
   }
 
-  .dl-nav-links,
-  .dd-links,
-  .dd-profile-name,
-  .dd-logout {
+  .dd-profile-name {
     display: none;
   }
 
   .dd-topnav-inner {
     gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .dd-links {
+    width: 100%;
   }
 }

@@ -1,6 +1,15 @@
 import type { CellValue } from '../types'
 import { formatCell } from '../lib/stepVisualizer'
 
+function displayColumn(name: string, columns: string[]): string {
+  const short = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : name
+  const clashes = columns.filter((col) => {
+    const other = col.includes('.') ? col.slice(col.lastIndexOf('.') + 1) : col
+    return other === short
+  }).length
+  return clashes > 1 ? name : short
+}
+
 interface DataTableProps {
   columns: string[]
   rows: CellValue[][]
@@ -28,7 +37,9 @@ export function DataTable({
         <thead>
           <tr>
             {columns.map((col) => (
-              <th key={col}>{col}</th>
+              <th key={col} title={col}>
+                {displayColumn(col, columns)}
+              </th>
             ))}
           </tr>
         </thead>

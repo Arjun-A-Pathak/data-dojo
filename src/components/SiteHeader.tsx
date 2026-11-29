@@ -4,13 +4,11 @@ import type { SessionUser } from '../types'
 interface SiteHeaderProps {
   session: SessionUser
   isPremium: boolean
-  active?: 'practice' | 'learn' | 'coaching' | 'progress' | 'admin'
-  onPractice?: () => void
+  active?: 'learn' | 'progress' | 'admin'
   onLearn?: () => void
   onProgress?: () => void
   onAdmin?: () => void
   onPremium: () => void
-  onShare?: () => void
   onLogout: () => void
 }
 
@@ -18,12 +16,10 @@ export function SiteHeader({
   session,
   isPremium,
   active = 'learn',
-  onPractice,
   onLearn,
   onProgress,
   onAdmin,
   onPremium,
-  onShare,
   onLogout,
 }: SiteHeaderProps) {
   return (
@@ -48,28 +44,22 @@ export function SiteHeader({
             <span className="dd-brand-name">DataDojo</span>
           </button>
 
-          <nav className="dd-links">
-            <button
-              type="button"
-              className={active === 'practice' ? 'active' : ''}
-              onClick={onPractice}
-            >
-              Practice Interview Questions
-            </button>
-            <button
-              type="button"
-              className={active === 'learn' ? 'active' : ''}
-              onClick={onLearn}
-            >
-              Learn SQL
-            </button>
-            <button type="button" className={active === 'coaching' ? 'active' : ''}>
-              Get 1:1 Coaching
-            </button>
+          <nav className="dd-links" aria-label="Main">
+            {onLearn ? (
+              <button
+                type="button"
+                className={active === 'learn' ? 'active' : ''}
+                aria-current={active === 'learn' ? 'page' : undefined}
+                onClick={onLearn}
+              >
+                Lessons
+              </button>
+            ) : null}
             {onProgress ? (
               <button
                 type="button"
                 className={active === 'progress' ? 'active' : ''}
+                aria-current={active === 'progress' ? 'page' : undefined}
                 onClick={onProgress}
               >
                 Progress
@@ -79,6 +69,7 @@ export function SiteHeader({
               <button
                 type="button"
                 className={active === 'admin' ? 'active' : ''}
+                aria-current={active === 'admin' ? 'page' : undefined}
                 onClick={onAdmin}
               >
                 Admin
@@ -93,30 +84,11 @@ export function SiteHeader({
             <span className="dd-profile-name">{session.name}</span>
           </div>
 
-          <button
-            type="button"
-            className="dd-share"
-            onClick={onShare}
-            title="Copy share link"
-          >
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-              <path
-                d="M12 3v10m0-10l3.5 3.5M12 3L8.5 6.5M5 12v6a2 2 0 002 2h10a2 2 0 002-2v-6"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            Share
-          </button>
-
           {isPremium ? (
             <span className="dd-premium-badge">Premium</span>
           ) : (
             <button type="button" className="dd-premium-btn" onClick={onPremium}>
-              Premium
+              Unlock Premium
             </button>
           )}
 

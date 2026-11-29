@@ -1,5 +1,4 @@
-import type { BankQuestion } from '../types'
-export const bankQuestions: BankQuestion[] = [
+[
   {
     "id": "q001",
     "number": 1,
@@ -992,7 +991,7 @@ export const bankQuestions: BankQuestion[] = [
     "title": "Find the Nth percentile of response times for web requests.",
     "prompt": "Find the Nth percentile of response times for web requests.",
     "explanation": "PERCENTILE_CONT(0.95) returns the value below which 95% of response times fall, interpolating between values when needed. Use PERCENTILE_DISC for an actual observed value.",
-    "solutionSql": "SELECT PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY response_ms) AS p95\nFROM web_requests;       -- change 0.95 to any Nth percentile / 100",
+    "solutionSql": "SELECT PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY response_time_ms) AS p95\nFROM web_requests;       -- change 0.95 to any Nth percentile / 100",
     "starterSql": "-- Write your SQL solution here\n",
     "difficulty": "Advanced",
     "topic": "Window",
@@ -1025,7 +1024,7 @@ export const bankQuestions: BankQuestion[] = [
     "title": "Find the last non-null value in a time-series dataset (forward fill).",
     "prompt": "Find the last non-null value in a time-series dataset (forward fill).",
     "explanation": "COUNT(value) ignores NULLs, so the running count only goes up when a real value appears. Rows from one real value up to the next NULLs share a group number, and FIRST_VALUE copies that real value down. Oracle and SQL Server 2022 can use LAST_VALUE(... IGNORE NULLS).",
-    "solutionSql": "WITH g AS (\n  SELECT ts, value,\n COUNT(value) OVER (ORDER BY ts) AS grp grows only on non null va\n         COUNT(value) OVER (ORDER BY ts) AS grp      -- grows only on non-null va\n  FROM readings\n)\nSELECT ts, value,\n       FIRST_VALUE(value) OVER (PARTITION BY grp ORDER BY ts) AS filled_value\nFROM g;",
+    "solutionSql": "WITH g AS (\n  SELECT reading_time AS ts, value,\n         COUNT(value) OVER (ORDER BY reading_time) AS grp\n  FROM readings\n)\nSELECT ts, value,\n       FIRST_VALUE(value) OVER (PARTITION BY grp ORDER BY ts) AS filled_value\nFROM g;",
     "starterSql": "-- Write your SQL solution here\n",
     "difficulty": "Advanced",
     "topic": "Window",
@@ -1250,7 +1249,7 @@ export const bankQuestions: BankQuestion[] = [
     "title": "Write a query to find the user who invited the most active users using multiple CTEs.",
     "prompt": "Write a query to find the user who invited the most active users using multiple CTEs.",
     "explanation": "Step one keeps active users who were invited by someone. Step two counts those per inviter. Step three finds the highest count, and the final query returns the inviter or inviters who match it.",
-    "solutionSql": "( id i it d b i ti )\n-- users(user_id, invited_by, is_active)\nWITH active AS (\n  SELECT user_id, invited_by\n  FROM users\n  WHERE is_active AND invited_by IS NOT NULL\n),\ncnt AS (\n  SELECT invited_by, COUNT(*) AS active_invitees\n  FROM active\n  GROUP BY invited_by\n),\nmx AS (\n  SELECT MAX(active_invitees) AS m FROM cnt\n)\nSELECT invited_by AS user_id, active_invitees\nFROM cnt, mx\nWHERE active_invitees = m;",
+    "solutionSql": "-- users(user_id, invited_by, is_active)\nWITH active AS (\n  SELECT user_id, invited_by\n  FROM users\n  WHERE is_active = 1 AND invited_by IS NOT NULL\n),\ncnt AS (\n  SELECT invited_by, COUNT(*) AS active_invitees\n  FROM active\n  GROUP BY invited_by\n),\nmx AS (\n  SELECT MAX(active_invitees) AS m FROM cnt\n)\nSELECT invited_by AS user_id, active_invitees\nFROM cnt, mx\nWHERE active_invitees = m;",
     "starterSql": "-- Write your SQL solution here\n",
     "difficulty": "Intermediate",
     "topic": "Cte",
@@ -1317,7 +1316,7 @@ export const bankQuestions: BankQuestion[] = [
     "title": "Identify 'islands' of consecutive dates where the stock price increased.",
     "prompt": "Identify 'islands' of consecutive dates where the stock price increased.",
     "explanation": "Every row is flagged as up when the price is higher than the day before. Among the up days only, the overall row number minus the running row number stays constant inside an unbroken run, so it identifies each island.",
-    "solutionSql": "WITH x AS (\n  SELECT trade_date,\n         ROW_NUMBER() OVER (ORDER BY trade_date) AS rn,\n         close_price > LAG(close_price) OVER (ORDER BY trade_date) AS up\n  FROM stock_prices\n),\ng AS (\n  SELECT trade_date,\n         rn - ROW_NUMBER() OVER (ORDER BY trade_date) AS grp\n  FROM x\n  WHERE up\n)\nSELECT MIN(trade_date) AS start_date,\n       MAX(trade_date) AS end_date,\n COUNT(*) AS days up\n       COUNT(*)        AS days_up\nFROM g\nGROUP BY grp;",
+    "solutionSql": "WITH x AS (\n  SELECT trade_date,\n         ROW_NUMBER() OVER (ORDER BY trade_date) AS rn,\n         price > LAG(price) OVER (ORDER BY trade_date) AS up\n  FROM stock_prices\n),\ng AS (\n  SELECT trade_date,\n         rn - ROW_NUMBER() OVER (ORDER BY trade_date) AS grp\n  FROM x\n  WHERE up\n)\nSELECT MIN(trade_date) AS start_date,\n       MAX(trade_date) AS end_date,\n       COUNT(*) AS days_up\nFROM g\nGROUP BY grp;",
     "starterSql": "-- Write your SQL solution here\n",
     "difficulty": "Advanced",
     "topic": "Window",
@@ -1568,7 +1567,7 @@ export const bankQuestions: BankQuestion[] = [
     "title": "Write a query to detect circular references in an employee-manager hierarchy.",
     "prompt": "Write a query to detect circular references in an employee-manager hierarchy.",
     "explanation": "Starting from each employee, the query follows manager links upward and records the path. If the walk comes back to the employee it started from, that employee is part of a loop. The path check stops the recursion so a loop cannot run forever.",
-    "solutionSql": "WITH RECURSIVE walk AS (\n SELECT id AS t t id id AS t id ARRAY[ id] AS th\n  SELECT emp_id AS start_id, manager_id AS current_id, ARRAY[emp_id] AS path\n  FROM employees\n  WHERE manager_id IS NOT NULL\n  UNION ALL\n  SELECT w.start_id, e.manager_id, w.path || w.current_id\n  FROM walk w\n  JOIN employees e ON e.emp_id = w.current_id\n  WHERE e.manager_id IS NOT NULL\n    AND w.current_id <> ALL (w.path)      -- stop once a node repeats\n)\nSELECT DISTINCT start_id AS emp_in_cycle\nFROM walk\nWHERE current_id = start_id;",
+    "solutionSql": "WITH RECURSIVE walk AS (\n  SELECT emp_id AS start_id, manager_id AS current_id, ARRAY[emp_id] AS path\n  FROM employees\n  WHERE manager_id IS NOT NULL\n  UNION ALL\n  SELECT w.start_id, e.manager_id, w.path || w.current_id\n  FROM walk w\n  JOIN employees e ON e.emp_id = w.current_id\n  WHERE e.manager_id IS NOT NULL\n    AND w.current_id <> ALL (w.path)\n)\nSELECT DISTINCT start_id AS emp_in_cycle\nFROM walk\nWHERE current_id = start_id;",
     "starterSql": "-- Write your SQL solution here\n",
     "difficulty": "Advanced",
     "topic": "Recursive Cte",
@@ -1598,4 +1597,4 @@ export const bankQuestions: BankQuestion[] = [
     "inputNote": "Use the shared practice database tables listed under Raw data.",
     "expectedOutputNote": "Match the question intent. Auto-check compares your result to the reference solution when SQLite can run it."
   }
-] as BankQuestion[]
+]

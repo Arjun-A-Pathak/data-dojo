@@ -4,43 +4,41 @@ import { summarizeWherePass } from '../lib/stepVisualizer'
 
 interface ExecutionStepsProps {
   steps: ExecutionStep[]
+  hasRun?: boolean
   error?: string | null
-  matchState?: boolean | null
 }
 
-export function ExecutionSteps({ steps, error, matchState = null }: ExecutionStepsProps) {
+export function ExecutionSteps({ steps, hasRun = false, error }: ExecutionStepsProps) {
   const methodSteps = steps.filter(
     (step) =>
       step.id === 'join' ||
       step.id === 'where' ||
       step.id === 'group' ||
-      (step.kind === 'where' ||
-        (step.kind === 'table' &&
-          (step.title.includes('JOIN') ||
-            step.title.includes('Aggregation') ||
-            step.title.includes('GROUP')))),
+      step.kind === 'where' ||
+      (step.kind === 'table' &&
+        (step.title.includes('JOIN') ||
+          step.title.includes('Aggregation') ||
+          step.title.includes('GROUP'))),
   )
 
   return (
     <section className="steps-panel">
       <header className="section-head">
-        <h2>Execution methods</h2>
-        <p>Only JOIN, WHERE filters, and aggregations — not raw tables or final SELECT output.</p>
+        <h2>How the engine thought</h2>
+        <p>JOIN, WHERE, and aggregations — the steps interviewers care about.</p>
       </header>
 
-      {error ? <div className="error-banner">{error}</div> : null}
-
-      {matchState === true ? (
-        <div className="success-banner">Correct — matches the reference solution result.</div>
-      ) : null}
-      {matchState === false ? (
-        <div className="warn-banner">Query ran, but the result does not match yet.</div>
+      {error ? (
+        <div className="error-banner" role="alert">
+          {error}
+        </div>
       ) : null}
 
       {!error && methodSteps.length === 0 ? (
         <div className="empty-table">
-          No JOIN / WHERE / aggregation steps in this query. Add a join, filter, or
-          aggregate to see method output here.
+          {hasRun
+            ? 'This run didn’t use JOIN, WHERE, or aggregation, so there’s no engine trace. Those steps appear here when the query uses them.'
+            : 'Run a query to see how the engine processes JOIN, WHERE, and aggregations.'}
         </div>
       ) : null}
 
