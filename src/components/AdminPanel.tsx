@@ -662,9 +662,7 @@ export function AdminPanel({
                     <th>Title</th>
                     <th>Difficulty</th>
                     <th>Tables</th>
-                    <th>
-                      <span className="sr-only">Actions</span>
-                    </th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -704,25 +702,27 @@ export function AdminPanel({
                             </div>
                           )}
                         </td>
-                        <td className="admin-row-actions">
-                          <button
-                            type="button"
-                            className={needsTables ? 'primary-btn' : 'ghost-btn'}
-                            onClick={() => openDatasetFor(q.id)}
-                          >
-                            {needsTables ? 'Assign tables' : 'Tables'}
-                          </button>
-                          <button type="button" className="ghost-btn" onClick={() => startEdit(q)}>
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            className="ghost-btn danger"
-                            disabled={busy}
-                            onClick={() => void handleDelete(q.id)}
-                          >
-                            Delete
-                          </button>
+                        <td>
+                          <div className="admin-row-actions">
+                            <button
+                              type="button"
+                              className={needsTables ? 'primary-btn' : 'ghost-btn'}
+                              onClick={() => openDatasetFor(q.id)}
+                            >
+                              {needsTables ? 'Assign tables' : 'Tables'}
+                            </button>
+                            <button type="button" className="ghost-btn" onClick={() => startEdit(q)}>
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="ghost-btn danger"
+                              disabled={busy}
+                              onClick={() => void handleDelete(q.id)}
+                            >
+                              Delete
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     )

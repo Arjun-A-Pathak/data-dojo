@@ -31,17 +31,21 @@
   box-sizing: border-box;
 }
 
-html,
+html {
+  min-height: 100%;
+  margin: 0;
+  overflow-x: clip;
+  overflow-y: scroll;
+}
+
 body,
 #root {
   min-height: 100%;
   margin: 0;
   max-width: 100%;
-  overflow-x: clip;
-}
-
-#root {
   width: 100%;
+  overflow-x: clip;
+  overflow-y: visible;
 }
 
 body {
@@ -287,6 +291,7 @@ p {
   top: 0;
   height: 100vh;
   overflow: auto;
+  overscroll-behavior: auto;
   padding: 1.4rem;
   background: linear-gradient(180deg, #10201c 0%, #16352c 100%);
   color: #edf7f2;
@@ -519,6 +524,7 @@ p {
   padding: 0;
   max-height: 420px;
   overflow: auto;
+  overscroll-behavior: auto;
 }
 
 .progress-list li button {
@@ -631,6 +637,7 @@ p {
   min-width: 0;
   max-width: 100%;
   overflow-x: clip;
+  overflow-y: visible;
 }
 
 .admin-head {
@@ -922,8 +929,8 @@ button.linkish {
 }
 
 .admin-table-wrap {
-  overflow-x: auto;
-  overflow-y: visible;
+  overflow: auto;
+  overscroll-behavior: auto;
   max-width: 100%;
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -961,8 +968,14 @@ button.linkish {
   text-align: left;
   padding: 0.7rem 0.75rem;
   border-bottom: 1px solid var(--line);
-  vertical-align: top;
+  vertical-align: middle;
   overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.admin-table th:last-child,
+.admin-table td:last-child {
+  text-align: right;
 }
 
 .admin-table th {
@@ -981,10 +994,6 @@ button.linkish {
 
 .admin-table tr:last-child td {
   border-bottom: none;
-}
-
-.admin-table tbody tr:hover td.admin-row-actions {
-  background: #f7fbf9;
 }
 
 .admin-title-cell {
@@ -1030,9 +1039,10 @@ button.linkish {
 
 .admin-row-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 0.3rem;
   justify-content: flex-end;
+  align-items: center;
 }
 
 .admin-row-actions .ghost-btn,
@@ -1199,6 +1209,7 @@ button.linkish {
 .raw-grid.scrollable {
   max-height: 340px;
   overflow: auto;
+  overscroll-behavior: auto;
 }
 
 .tiny {
@@ -1401,6 +1412,7 @@ button.linkish {
   background: #12201c;
   color: #b7f5d8;
   overflow: auto;
+  overscroll-behavior: auto;
   font-size: 0.82rem;
 }
 
@@ -1428,16 +1440,15 @@ button.linkish {
   max-width: 100%;
   min-width: 0;
   overflow: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: auto;
   border: 1px solid var(--line);
   border-radius: 12px;
-  scrollbar-gutter: stable;
   scrollbar-color: #8aa89a #eef5f1;
   scrollbar-width: thin;
 }
 
 .step-card .table-wrap {
-  max-height: 20rem;
+  max-height: max(14rem, calc(100dvh - 12rem));
 }
 
 .table-wrap.compact table {

@@ -5,6 +5,7 @@
   background: #f7faf9;
   color: #10231c;
   overflow-x: clip;
+  overflow-y: visible;
 }
 
 /* Top nav — DataLemur-style */
@@ -728,7 +729,7 @@
 }
 
 .lesson-main {
-  overflow-x: auto;
+  overflow-x: clip;
 }
 
 .lesson-side {
@@ -736,6 +737,7 @@
   top: 80px;
   max-height: calc(100vh - 100px);
   overflow: auto;
+  overscroll-behavior: auto;
 }
 
 .lesson-side h1 {
@@ -829,6 +831,7 @@
     position: relative;
     top: 0;
     max-height: none;
+    overflow: visible;
   }
 
   .dd-profile-name {
