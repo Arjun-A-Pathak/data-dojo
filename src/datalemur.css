@@ -1,0 +1,698 @@
+/* DataDojo tutorial layout */
+
+.dl-shell {
+  min-height: 100vh;
+  background: #f7faf9;
+  color: #10231c;
+}
+
+/* Top nav — DataLemur-style */
+.dd-topnav {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: #ffffff;
+  border-bottom: 1px solid #ececec;
+}
+
+.dd-topnav-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0.7rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 58px;
+}
+
+.dd-topnav-left,
+.dd-topnav-right {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.dd-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.dd-brand-name {
+  font-weight: 800;
+  font-size: 1.15rem;
+  color: #111;
+  letter-spacing: -0.02em;
+}
+
+.dd-mark {
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+
+.dd-links {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  flex-wrap: wrap;
+}
+
+.dd-links button {
+  background: none;
+  border: none;
+  padding: 0.45rem 0.65rem;
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: #1a1a1a;
+  border-radius: 8px;
+}
+
+.dd-links button:hover,
+.dd-links button.active {
+  background: #f4f4f4;
+}
+
+.dd-profile {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.dd-avatar {
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: #16a34a;
+  color: white;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.dd-profile-name {
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: #111;
+}
+
+.dd-share {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: none;
+  border: none;
+  padding: 0.4rem 0.5rem;
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: #111;
+  border-radius: 8px;
+}
+
+.dd-share:hover {
+  background: #f4f4f4;
+}
+
+.dd-premium-btn {
+  border: none;
+  border-radius: 8px;
+  padding: 0.45rem 0.95rem;
+  background: #e11d48;
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.92rem;
+}
+
+.dd-premium-btn:hover {
+  background: #be123c;
+}
+
+.dd-premium-badge {
+  border-radius: 8px;
+  padding: 0.45rem 0.85rem;
+  background: #ffe4e8;
+  color: #be123c;
+  font-weight: 800;
+  font-size: 0.85rem;
+}
+
+.dd-logout {
+  background: none;
+  border: none;
+  color: #666;
+  font-weight: 600;
+  font-size: 0.85rem;
+  padding: 0.35rem 0.4rem;
+}
+
+.dd-logout:hover {
+  color: #111;
+}
+
+.dd-lock-pill,
+.dd-free-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.18rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.dd-lock-pill {
+  background: #ffe4e8;
+  color: #be123c;
+}
+
+.dd-free-pill {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.dd-section-head,
+.dl-section-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.35rem;
+}
+
+.dl-lesson-tags {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.dl-lesson.locked {
+  opacity: 0.92;
+  background: #fcfcfc;
+}
+
+.dl-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.dl-progress-line {
+  margin: 0.9rem 0 0;
+  color: #4a675a;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.dd-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(16, 24, 20, 0.45);
+  display: grid;
+  place-items: center;
+  z-index: 50;
+  padding: 1rem;
+}
+
+.dd-modal {
+  width: min(440px, 100%);
+  background: white;
+  border-radius: 16px;
+  padding: 1.35rem 1.4rem;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.2);
+}
+
+.dd-modal h2 {
+  margin: 0 0 0.55rem;
+  font-size: 1.35rem;
+}
+
+.dd-modal p,
+.dd-modal li {
+  color: #3f5d50;
+  line-height: 1.5;
+}
+
+.dd-modal ul {
+  margin: 0.75rem 0 1rem;
+  padding-left: 1.1rem;
+}
+
+.dd-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.dd-modal-note {
+  margin: 0.75rem 0 0;
+  font-size: 0.8rem;
+  color: #888;
+}
+
+.dd-toast {
+  position: fixed;
+  top: 72px;
+  right: 1rem;
+  z-index: 40;
+  background: #111;
+  color: white;
+  padding: 0.55rem 0.85rem;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.dl-nav {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(255, 255, 255, 0.92);
+  border-bottom: 1px solid #d7e5df;
+  backdrop-filter: blur(10px);
+}
+
+.dl-nav.compact .dl-nav-inner {
+  min-height: 64px;
+}
+
+.dl-nav-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0.85rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 72px;
+}
+
+.dl-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-weight: 800;
+  font-size: 1.15rem;
+}
+
+.dl-logo {
+  width: 2rem;
+  height: 2rem;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: #e11d48;
+  color: white;
+  font-size: 0.85rem;
+}
+
+.dl-nav-links {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.dl-nav-links button {
+  border-radius: 999px;
+  padding: 0.55rem 0.95rem;
+  font-weight: 600;
+  color: #3c5a4e;
+}
+
+.dl-nav-links button.active,
+.dl-nav-links button:hover {
+  background: #e7f6ef;
+  color: #0f6b4c;
+}
+
+.dl-nav-right {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.dl-user {
+  font-weight: 600;
+  color: #3c5a4e;
+  font-size: 0.92rem;
+}
+
+.dl-ghost {
+  border: 1px solid #c9dcd3;
+  border-radius: 999px;
+  padding: 0.5rem 0.9rem;
+  background: white;
+  font-weight: 600;
+  color: #234536;
+}
+
+.dl-ghost:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.dl-hero {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 2.5rem 1.25rem 1.5rem;
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  gap: 2rem;
+  align-items: center;
+}
+
+.dl-kicker {
+  margin: 0 0 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #12805c;
+}
+
+.dl-hero h1 {
+  margin: 0 0 0.75rem;
+  font-size: clamp(2rem, 4vw, 3.2rem);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+
+.dl-hero h2 {
+  margin: 0 0 1.4rem;
+  font-size: 1.15rem;
+  font-weight: 500;
+  color: #3f5d50;
+  line-height: 1.55;
+}
+
+.dl-cta {
+  border: none;
+  border-radius: 999px;
+  padding: 0.85rem 1.4rem;
+  background: #12805c;
+  color: white;
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.dl-cta:hover {
+  background: #0f6b4c;
+}
+
+.dl-cta.small {
+  padding: 0.55rem 1rem;
+  font-size: 0.9rem;
+}
+
+.dl-cta:disabled {
+  opacity: 0.45;
+}
+
+.dl-hero-art {
+  display: flex;
+  justify-content: center;
+}
+
+.dl-hero-card {
+  width: min(100%, 360px);
+  border-radius: 18px;
+  padding: 1.2rem 1.3rem;
+  background: linear-gradient(160deg, #0f3d2e, #12805c 70%);
+  color: #d9ffe9;
+  box-shadow: 0 24px 50px rgba(18, 128, 92, 0.28);
+  transform: rotate(-2deg);
+}
+
+.dl-hero-card code {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.dl-main {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0.5rem 1.25rem 3rem;
+}
+
+.dl-section {
+  margin-bottom: 2.5rem;
+}
+
+.dl-section-title {
+  margin: 0 0 0.35rem;
+  font-size: 1.8rem;
+  letter-spacing: -0.02em;
+}
+
+.dl-section-blurb {
+  margin: 0 0 1.1rem;
+  color: #4a675a;
+}
+
+.dl-lesson-list {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.dl-lesson {
+  text-align: left;
+  width: 100%;
+  border: 1px solid #d5e5dd;
+  border-radius: 16px;
+  padding: 1.1rem 1.2rem;
+  background: white;
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.dl-lesson:hover {
+  border-color: #12805c;
+  box-shadow: 0 12px 28px rgba(16, 35, 28, 0.08);
+  transform: translateY(-1px);
+}
+
+.dl-lesson.solved {
+  background: #f2fbf6;
+}
+
+.dl-lesson-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.35rem;
+}
+
+.dl-lesson-code {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #12805c;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.dl-solved-tag {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #0f6b4c;
+  background: #d9f5e7;
+  border-radius: 999px;
+  padding: 0.15rem 0.55rem;
+}
+
+.dl-lesson h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1.15rem;
+}
+
+.dl-emoji {
+  font-weight: 400;
+}
+
+.dl-lesson p {
+  margin: 0 0 0.7rem;
+  color: #4a675a;
+  line-height: 1.45;
+}
+
+.dl-start {
+  font-weight: 700;
+  color: #12805c;
+}
+
+.dl-footer {
+  border-top: 1px solid #d7e5df;
+  padding: 1.5rem 1.25rem 2.5rem;
+  text-align: center;
+  color: #5b7367;
+  font-size: 0.9rem;
+}
+
+.dl-footer a {
+  color: #0f6b4c;
+  font-weight: 600;
+}
+
+.lesson-subbar {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0.75rem 1.25rem 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+/* Lesson practice */
+.lesson-layout {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 1rem 1.25rem 2.5rem;
+  display: grid;
+  grid-template-columns: 360px 1fr;
+  gap: 1.1rem;
+  align-items: start;
+}
+
+.lesson-side,
+.lesson-main {
+  background: white;
+  border: 1px solid #d5e5dd;
+  border-radius: 18px;
+  padding: 1.15rem 1.2rem;
+}
+
+.lesson-side {
+  position: sticky;
+  top: 80px;
+  max-height: calc(100vh - 100px);
+  overflow: auto;
+}
+
+.lesson-side h1 {
+  margin: 0 0 0.7rem;
+  font-size: 1.45rem;
+  line-height: 1.25;
+}
+
+.lesson-prompt {
+  color: #3f5d50;
+  line-height: 1.5;
+}
+
+.lesson-status {
+  display: inline-flex;
+  margin: 0.6rem 0 1rem;
+  border-radius: 999px;
+  padding: 0.3rem 0.7rem;
+  background: #fff4d6;
+  color: #8a5a00;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.lesson-status.ok {
+  background: #d9f5e7;
+  color: #0f6b4c;
+}
+
+.lesson-block {
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid #e2ede7;
+}
+
+.lesson-block h2 {
+  margin: 0 0 0.55rem;
+  font-size: 0.95rem;
+}
+
+.expected-block {
+  background: #f3faf6;
+  border: 1px solid #cfe8db;
+  border-radius: 14px;
+  padding: 0.85rem;
+}
+
+.lesson-table {
+  margin-bottom: 0.75rem;
+}
+
+.lesson-nav-btns {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+.lang-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.35rem;
+  margin-bottom: 0.85rem;
+  padding: 0.3rem;
+  border-radius: 14px;
+  background: #eef6f1;
+}
+
+.lang-tabs button {
+  border-radius: 10px;
+  padding: 0.7rem 0.5rem;
+  font-weight: 700;
+  color: #3f5d50;
+}
+
+.lang-tabs button.active {
+  background: white;
+  color: #0f6b4c;
+  box-shadow: 0 6px 16px rgba(16, 35, 28, 0.08);
+}
+
+.editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.lesson-editor {
+  min-height: 280px;
+}
+
+.lang-hint {
+  margin-top: 1rem;
+}
+
+.dl-lesson-pill {
+  font-weight: 700;
+  color: #12805c;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 980px) {
+  .dl-hero,
+  .lesson-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .lesson-side {
+    position: relative;
+    top: 0;
+    max-height: none;
+  }
+
+  .dl-nav-links,
+  .dd-links,
+  .dd-profile-name,
+  .dd-logout {
+    display: none;
+  }
+
+  .dd-topnav-inner {
+    gap: 0.5rem;
+  }
+}

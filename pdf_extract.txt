@@ -1,0 +1,1910 @@
+DATA ANALYSIS PRACTICE · 95 QUESTIONS
+SQL Practical Question Bank
+Every question from the Ultimate SQL Question Bank (1–95), answered twice: once in SQL, once in
+Pandas. Each answer comes with a plain explanation of how it works.
+Tables and DataFrames used in the examples
+employees(emp_id, name, salary, dept_id, manager_id, hire_date, birthdate, email, phon
+departments(dept_id, dept_name)
+customers(customer_id, name, signup_date, lat, lon)
+orders(order_id, customer_id, order_date, amount, region)
+order_items(order_id, product_id, quantity)
+products(product_id, product_name, category, price, supplier_id)
+sales(sale_date, product_id, region, revenue)
+logins(user_id, login_date)
+reviews(review_id, product_id, rating)
+A few questions use their own small tables (bookings, readings, stock_prices and so on); each answer
+names the columns it expects. SQL is written for PostgreSQL, and notes point out where MySQL or SQL
+Server differ. In Pandas, each table above is a DataFrame with the same name and columns, date
+columns are datetime64, and every snippet starts from import pandas as pd, numpy as np.
+Section 1 · SQL PostgreSQL · Q1–Q95
+1 Find the second highest salary from the Employee table.
+SQL Copy
+SELECT MAX(salary) AS second_highest
+FROM employees
+WHERE salary < (SELECT MAX(salary) FROM employees);
+How it works. The inner query finds the top salary. The outer query then takes the largest salary
+that is below it, which is the second highest distinct value. This also works when several people
+share the top salary.
+SQL Pandas Filter questions, e.g. rank, window, CTE
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 1/67
+2 Retrieve duplicate records in a table based on a specific column.
+SQL Copy
+SELECT email, COUNT(*) AS occurrences
+FROM employees
+GROUP BY email
+HAVING COUNT(*) > 1;
+How it works. GROUP BY collapses rows that share the same email, and HAVING keeps only the
+groups that appear more than once. Swap email for any column you want to check.
+3 Find all employees who earn more than their direct manager.
+SQL Copy
+SELECT e.name, e.salary, m.name AS manager, m.salary AS manager_salary
+FROM employees e
+JOIN employees m ON e.manager_id = m.emp_id
+WHERE e.salary > m.salary;
+How it works. This is a self join. The same table plays two roles: e is the employee and m is that
+employee's manager, linked by manager_id = emp_id. The WHERE clause then compares the two
+salaries.
+4 Count the number of employees in each department having more than
+5 employees.
+SQL Copy
+SELECT dept_id, COUNT(*) AS emp_count
+FROM employees
+GROUP BY dept_id
+HAVING COUNT(*) > 5;
+How it works. Rows are grouped by department and counted. HAVING filters on the count after
+grouping, which WHERE cannot do because WHERE runs before grouping.
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 2/67
+5 Find employees who joined the company in the last 6 months.
+SQL Copy
+SELECT *
+FROM employees
+WHERE hire_date >= CURRENT_DATE - INTERVAL '6 months';
+How it works. CURRENT_DATE minus a 6 month interval gives the cutoff date. Anyone hired on or
+after it joined in the last six months. In MySQL use DATE_SUB(CURDATE(), INTERVAL 6 MONTH).
+6 Retrieve all departments that currently have no assigned employees.
+SQL Copy
+SELECT d.*
+FROM departments d
+LEFT JOIN employees e ON e.dept_id = d.dept_id
+WHERE e.emp_id IS NULL;
+How it works. A LEFT JOIN keeps every department. Departments with no matching employee
+get NULL in the employee columns, and the WHERE clause keeps exactly those rows (an anti
+join). NOT EXISTS works equally well.
+7 Write a query to calculate the median salary of all employees.
+SQL Copy
+SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY salary) AS median_salary
+FROM employees;
+How it works. PERCENTILE_CONT(0.5) returns the middle value of the sorted salaries and
+averages the two middle values when the count is even. MySQL has no median function, so use
+ROW_NUMBER with a COUNT instead.
+8 Calculate the running total of salaries partitioned by department.
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 3/67
+SQL Copy
+SELECT emp_id, dept_id, salary,
+       SUM(salary) OVER (PARTITION BY dept_id
+                         ORDER BY hire_date, emp_id) AS running_total
+FROM employees;
+How it works. The window function restarts for each department (PARTITION BY) and adds
+salaries in hire order. Adding emp_id to the ORDER BY makes the order stable when two people
+share a hire date.
+9 Find the longest consecutive streak of daily logins for each user.
+SQL Copy
+WITH d AS (
+  SELECT DISTINCT user_id, login_date FROM logins
+),
+g AS (
+  SELECT user_id, login_date,
+         login_date - (ROW_NUMBER() OVER (PARTITION BY user_id
+                                          ORDER BY login_date))::int AS grp
+  FROM d
+),
+s AS (
+  SELECT user_id, COUNT(*) AS streak
+  FROM g
+  GROUP BY user_id, grp
+)
+SELECT user_id, MAX(streak) AS longest_streak
+FROM s
+GROUP BY user_id;
+How it works. This is the classic gaps-and-islands trick. For consecutive dates, the date minus its
+row number is the same constant, so each streak gets its own group value. Count the rows per
+group to get streak lengths, then take the maximum per user.
+10 Write a recursive query to find the full reporting chain (hierarchy) for a
+given employee.
+SQL Copy
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 4/67
+WITH RECURSIVE chain AS (
+  SELECT emp_id, name, manager_id, 1 AS level
+  FROM employees
+  WHERE emp_id = 101                -- the employee you start from
+  UNION ALL
+  SELECT e.emp_id, e.name, e.manager_id, c.level + 1
+  FROM employees e
+  JOIN chain c ON e.emp_id = c.manager_id
+)
+SELECT * FROM chain ORDER BY level;
+How it works. The first SELECT is the anchor row (the employee). The second SELECT repeatedly
+joins to the manager of the previous row until a row has no manager. level counts how far up the
+chain you are.
+11 Retrieve the top 3 highest paid employees in every department.
+SQL Copy
+SELECT *
+FROM (
+  SELECT e.*,
+         DENSE_RANK() OVER (PARTITION BY dept_id ORDER BY salary DESC) AS rnk
+  FROM employees e
+) t
+WHERE rnk <= 3;
+How it works. DENSE_RANK numbers salaries inside each department from highest to lowest
+without gaps, so people with equal pay share a rank. The outer query keeps ranks 1 to 3. Use
+ROW_NUMBER if you want exactly three rows per department.
+12 Find all users who made a purchase on their sign-up date.
+SQL Copy
+SELECT DISTINCT c.customer_id, c.name
+FROM customers c
+JOIN orders o
+  ON o.customer_id = c.customer_id
+ AND o.order_date::date = c.signup_date;
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 5/67
+How it works. The join condition compares the date part of the order with the sign-up date, so
+only orders made on the sign-up day match. DISTINCT avoids repeating a customer who placed
+several orders that day.
+13 List the names of employees whose names start with the letter 'A' and end
+with 'n'.
+SQL Copy
+SELECT name
+FROM employees
+WHERE name LIKE 'A%n';
+How it works. In LIKE, % stands for any run of characters. 'A%n' therefore means starts with A,
+ends with n. LIKE is case sensitive in PostgreSQL; use ILIKE to ignore case.
+14 Find the total number of orders placed on weekends (Saturday and Sunday).
+SQL Copy
+SELECT COUNT(*) AS weekend_orders
+FROM orders
+WHERE EXTRACT(DOW FROM order_date) IN (0, 6);   -- 0 = Sunday, 6 = Saturday
+How it works. EXTRACT(DOW ...) returns the day number, where Sunday is 0 and Saturday is 6 in
+PostgreSQL. The query counts rows that fall on those two days. MySQL uses DAYOFWEEK, where
+Sunday is 1 and Saturday is 7.
+15 Identify customers who have purchased every single product in the
+'Electronics' category.
+SQL Copy
+SELECT o.customer_id
+FROM orders o
+JOIN order_items oi ON oi.order_id = o.order_id
+JOIN products p     ON p.product_id = oi.product_id
+WHERE p.category = 'Electronics'
+GROUP BY o customer id
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 6/67
+GROUP BY o.customer_id
+HAVING COUNT(DISTINCT p.product_id) =
+       (SELECT COUNT(*) FROM products WHERE category = 'Electronics');
+How it works. This is a relational division. Count how many different Electronics products each
+customer bought and compare it with the total number of Electronics products. Customers
+whose count matches bought all of them.
+16 Write a query to perform a full outer join without using the FULL OUTER
+JOIN keyword.
+SQL Copy
+SELECT a.id, a.val AS a_val, b.val AS b_val
+FROM table_a a
+LEFT JOIN table_b b ON a.id = b.id
+UNION ALL
+SELECT b.id, NULL, b.val
+FROM table_b b
+LEFT JOIN table_a a ON a.id = b.id
+WHERE a.id IS NULL;
+How it works. A full outer join is every row from the left table plus the right rows that found no
+match. The first query is the left join. The second adds only the right rows with no partner (a.id IS
+NULL), so nothing is counted twice.
+17 Find all employee-manager pairs who work in the same physical
+office location.
+SQL Copy
+SELECT e.name AS employee, m.name AS manager, e.office_location
+FROM employees e
+JOIN employees m ON e.manager_id = m.emp_id
+WHERE e.office_location = m.office_location;
+How it works. Another self join on manager_id. The extra condition keeps only pairs where the
+employee and the manager have the same office location.
+18 Retrieve the list of products that have never been sold.
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 7/67
+SQL Copy
+SELECT p.*
+FROM products p
+WHERE NOT EXISTS (
+  SELECT 1 FROM order_items oi WHERE oi.product_id = p.product_id
+);
+How it works. NOT EXISTS returns a product only when no order line refers to it. It is safe with
+NULLs and usually fast, because the database can stop at the first match.
+19 Write a query to find the common records between two tables without
+using INTERSECT.
+SQL Copy
+SELECT DISTINCT a.id, a.name
+FROM table_a a
+JOIN table_b b
+  ON a.id = b.id
+ AND a.name = b.name;
+How it works. INTERSECT returns rows that are identical in both tables. An inner join on every
+column does the same job, and DISTINCT removes repeats. Add IS NOT DISTINCT FROM if the
+columns can hold NULL.
+20 Find customers who bought 'Product A' but did not buy 'Product B'.
+SQL Copy
+WITH bought AS (
+  SELECT o.customer_id, p.product_name
+  FROM orders o
+  JOIN order_items oi ON oi.order_id = o.order_id
+  JOIN products p     ON p.product_id = oi.product_id
+)
+SELECT DISTINCT customer_id
+FROM bought
+WHERE product_name = 'Product A'
+  AND customer_id NOT IN (
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 8/67
+        SELECT customer_id FROM bought WHERE product_name = 'Product B');
+How it works. The CTE lists every customer and product they bought. The query picks customers
+who bought Product A and removes anyone found in the Product B list.
+21 Write a query to cross join two tables and explain a scenario where this is
+practically useful.
+SQL Copy
+SELECT s.size, c.color
+FROM sizes s
+CROSS JOIN colors c;
+How it works. A cross join pairs every row of one table with every row of the other. Practical use:
+a clothing store has 4 sizes and 5 colours, and a cross join creates all 20 product variants (SKUs)
+in one query. It is also used to build a calendar grid of every store and every date before filling in
+sales.
+22 Find all pairs of employees who share the same hire date.
+SQL Copy
+SELECT a.name AS emp_1, b.name AS emp_2, a.hire_date
+FROM employees a
+JOIN employees b
+  ON a.hire_date = b.hire_date
+ AND a.emp_id < b.emp_id;
+How it works. Joining the table to itself on hire_date finds matching people. The condition
+a.emp_id < b.emp_id removes pairs of a person with themselves and stops each pair appearing
+twice in reverse order.
+23 Retrieve the department name and the total salary spend, including
+departments with 0 spend.
+SQL Copy
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 9/67
+SELECT d.dept_name, COALESCE(SUM(e.salary), 0) AS total_salary
+FROM departments d
+LEFT JOIN employees e ON e.dept_id = d.dept_id
+GROUP BY d.dept_name;
+How it works. LEFT JOIN keeps departments that have no employees. Their SUM is NULL, and
+COALESCE turns it into 0.
+24 List the top 5 most frequently bought product pairs (items bought together in
+the same order).
+SQL Copy
+SELECT a.product_id AS product_1, b.product_id AS product_2, COUNT(*) AS times_to
+FROM order_items a
+JOIN order_items b
+  ON a.order_id = b.order_id
+ AND a.product_id < b.product_id
+GROUP BY a.product_id, b.product_id
+ORDER BY times_together DESC
+LIMIT 5;
+How it works. Joining order_items to itself on order_id lists every two products in the same
+order. The condition product_1 < product_2 keeps each pair once. Group, count and sort to get
+the five most common.
+25 Find the supplier who supplies the maximum number of distinct products.
+SQL Copy
+SELECT supplier_id, COUNT(DISTINCT product_id) AS product_count
+FROM products
+GROUP BY supplier_id
+ORDER BY product_count DESC
+LIMIT 1;
+How it works. Count the distinct products per supplier, sort from high to low and take the first
+row. If ties matter, use RANK() instead of LIMIT 1.
+26 Find the average salary of employees excluding the highest and
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 10/67
+26 Find the average salary of employees, excluding the highest and
+lowest salaries.
+SQL Copy
+SELECT AVG(salary) AS avg_salary_trimmed
+FROM employees
+WHERE salary < (SELECT MAX(salary) FROM employees)
+  AND salary > (SELECT MIN(salary) FROM employees);
+How it works. The subqueries find the highest and lowest salary. The outer query averages only
+the salaries strictly between them, so every row equal to the highest or lowest value is excluded.
+27 Write a query to find the department with the highest average salary.
+SQL Copy
+SELECT dept_id, AVG(salary) AS avg_salary
+FROM employees
+GROUP BY dept_id
+ORDER BY avg_salary DESC
+LIMIT 1;
+How it works. Average the salary for each department, sort descending and keep the first row.
+28 Calculate the percentage of total company revenue contributed by
+each region.
+SQL Copy
+SELECT region,
+       SUM(amount) AS revenue,
+       ROUND(100.0 * SUM(amount) / SUM(SUM(amount)) OVER (), 2) AS pct_of_total
+FROM orders
+GROUP BY region;
+How it works. SUM(amount) is each region's revenue. SUM(SUM(amount)) OVER () is a window
+function over the grouped result that returns the company total, so the division gives each
+region's share.
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 11/67
+29 Find the day of the week that has the highest average order volume.
+SQL Copy
+WITH daily AS (
+  SELECT order_date::date AS d, COUNT(*) AS n
+  FROM orders
+  GROUP BY 1
+)
+SELECT TRIM(TO_CHAR(d, 'Day')) AS weekday, AVG(n) AS avg_orders
+FROM daily
+GROUP BY 1
+ORDER BY avg_orders DESC
+LIMIT 1;
+How it works. First count orders per calendar day. Then average those daily counts for each
+weekday name and pick the weekday with the highest average.
+30 Write a query to pivot rows into columns (e.g., monthly sales data into 12
+month columns).
+SQL Copy
+SELECT product_id,
+  SUM(CASE WHEN EXTRACT(MONTH FROM sale_date) = 1  THEN revenue END) AS jan,
+  SUM(CASE WHEN EXTRACT(MONTH FROM sale_date) = 2  THEN revenue END) AS feb,
+  SUM(CASE WHEN EXTRACT(MONTH FROM sale_date) = 3  THEN revenue END) AS mar,
+  SUM(CASE WHEN EXTRACT(MONTH FROM sale_date) = 4  THEN revenue END) AS apr,
+  SUM(CASE WHEN EXTRACT(MONTH FROM sale_date) = 5  THEN revenue END) AS may,
+  SUM(CASE WHEN EXTRACT(MONTH FROM sale_date) = 6  THEN revenue END) AS jun,
+  SUM(CASE WHEN EXTRACT(MONTH FROM sale_date) = 7  THEN revenue END) AS jul,
+  SUM(CASE WHEN EXTRACT(MONTH FROM sale_date) = 8  THEN revenue END) AS aug,
+  SUM(CASE WHEN EXTRACT(MONTH FROM sale_date) = 9  THEN revenue END) AS sep,
+  SUM(CASE WHEN EXTRACT(MONTH FROM sale_date) = 10 THEN revenue END) AS oct,
+  SUM(CASE WHEN EXTRACT(MONTH FROM sale_date) = 11 THEN revenue END) AS nov,
+  SUM(CASE WHEN EXTRACT(MONTH FROM sale_date) = 12 THEN revenue END) AS dec
+FROM sales
+GROUP BY product_id;
+How it works. Each CASE expression sends revenue into one month column and leaves the
+others empty, and SUM adds them up per product. This portable conditional aggregation works in
+every database.
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 12/67
+31 Find the mode (most frequent value) of the 'rating' column in the reviews table.
+SQL Copy
+SELECT MODE() WITHIN GROUP (ORDER BY rating) AS rating_mode
+FROM reviews;
+-- portable version
+SELECT rating
+FROM reviews
+GROUP BY rating
+ORDER BY COUNT(*) DESC
+LIMIT 1;
+How it works. MODE() is the most frequent value. The portable version counts each rating and
+takes the one with the highest count.
+32 Calculate the year-over-year (YoY) growth rate in sales revenue.
+SQL Copy
+WITH y AS (
+  SELECT EXTRACT(YEAR FROM sale_date) AS yr, SUM(revenue) AS rev
+  FROM sales
+  GROUP BY 1
+)
+SELECT yr, rev,
+       ROUND(100.0 * (rev - LAG(rev) OVER (ORDER BY yr))
+                   / LAG(rev) OVER (ORDER BY yr), 2) AS yoy_growth_pct
+FROM y;
+How it works. Revenue is totalled per year. LAG() fetches the previous year's revenue on the
+same row, and (current minus previous) divided by previous is the growth rate. The first year has
+no previous value, so it shows NULL.
+33 Find all products whose price is above the average price of products in their
+respective category.
+SQL Copy
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 13/67
+SELECT p.*
+FROM products p
+WHERE p.price > (SELECT AVG(price)
+                 FROM products
+                 WHERE category = p.category);
+How it works. The subquery is correlated: it runs for each product and averages the prices in that
+product's own category. The product is kept when its price is higher.
+34 Write a query to find the moving average of sales over a 7-day window.
+SQL Copy
+SELECT sale_date, revenue,
+       AVG(revenue) OVER (ORDER BY sale_date
+                          ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS ma_7d
+FROM daily_sales;      -- one row per date: sale_date, revenue
+How it works. The window frame covers the current row and the 6 rows before it, 7 days in total,
+and AVG is taken over that frame. It assumes one row per date.
+35 Identify departments where the total salary spend exceeds $1,000,000.
+SQL Copy
+SELECT dept_id, SUM(salary) AS total_salary
+FROM employees
+GROUP BY dept_id
+HAVING SUM(salary) > 1000000;
+How it works. Salaries are added up per department, and HAVING keeps only departments
+whose total is above 1,000,000.
+36 Write a query to extract the domain name from an email address column.
+SQL Copy
+SELECT email, SPLIT_PART(email, '@', 2) AS domain
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 14/67
+FROM employees;
+-- MySQL: SUBSTRING_INDEX(email, '@', -1)
+How it works. SPLIT_PART cuts the text at '@' and returns the second piece, which is the
+domain.
+37 Find all employees whose phone numbers do not match a specific regex
+pattern (e.g., xxx-xxx-xxxx).
+SQL Copy
+SELECT *
+FROM employees
+WHERE phone !~ '^\d{3}-\d{3}-\d{4}$';
+How it works. !~ means does not match this regular expression. The pattern says three digits, a
+dash, three digits, a dash and four digits, from the start to the end of the text.
+38 Concatenate all employee names in a department into a single comma-
+separated string.
+SQL Copy
+SELECT dept_id, STRING_AGG(name, ', ' ORDER BY name) AS employees
+FROM employees
+GROUP BY dept_id;
+-- MySQL: GROUP_CONCAT(name ORDER BY name SEPARATOR ', ')
+How it works. STRING_AGG joins the names of each group into one text value using the
+separator ', '. ORDER BY inside it keeps the names alphabetical.
+39 Write a query to reverse a string value in a specific column.
+SQL Copy
+SELECT name, REVERSE(name) AS reversed_name
+FROM employees;
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 15/67
+How it works. REVERSE returns the characters of the value in opposite order. SQL Server and
+MySQL also have REVERSE.
+40 Find the length of the longest employee name in the company.
+SQL Copy
+SELECT MAX(LENGTH(name)) AS longest_name_length
+FROM employees;
+How it works. LENGTH gives the character count of each name and MAX picks the largest. SQL
+Server uses LEN.
+41 Extract the first name and last name from a 'Full Name' column.
+SQL Copy
+SELECT full_name,
+       SPLIT_PART(full_name, ' ', 1) AS first_name,
+       SUBSTRING(full_name FROM POSITION(' ' IN full_name) + 1) AS last_name
+FROM people;
+How it works. The first name is everything before the first space. The last name is everything
+after it, found with POSITION. This keeps names such as "Mary Ann Smith" sensible: first is Mary,
+last is Ann Smith.
+42 Write a query to find words in a text column that contain consecutive
+repeating letters.
+SQL Copy
+SELECT *
+FROM docs
+WHERE body ~ '([A-Za-z])\1';      -- a letter followed by the same letter
+How it works. The regular expression captures one letter in a group, then \1 asks for the same
+letter again right after it. That matches words like "book" or "coffee". To list only the words, use
+regexp_matches.
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 16/67
+43 Replace all occurrences of the word 'Inc.' with 'Incorporated' in the
+company_name column.
+SQL Copy
+SELECT REPLACE(company_name, 'Inc.', 'Incorporated') AS company_name
+FROM companies;
+-- to change the stored data
+UPDATE companies
+SET company_name = REPLACE(company_name, 'Inc.', 'Incorporated');
+How it works. REPLACE swaps every occurrence of the first text with the second. The SELECT
+only shows the result, and the UPDATE saves it.
+44 Write a query to find rows where a JSON column contains a specific key-
+value pair.
+SQL Copy
+-- jsonb column named payload
+SELECT *
+FROM events
+WHERE payload @> '{"status": "active"}';
+-- single key as text
+SELECT * FROM events WHERE payload ->> 'status' = 'active';
+How it works. The @> operator means "contains", so the row matches when the JSON includes
+that key and value. ->> extracts one key as text so you can compare it. MySQL uses
+JSON_EXTRACT or ->>.
+45 Convert a comma-separated string in a single row into multiple rows.
+SQL Copy
+SELECT i.id, TRIM(tag) AS tag
+FROM items i,
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 17/67
+     UNNEST(STRING_TO_ARRAY(i.tags, ',')) AS tag;
+How it works. STRING_TO_ARRAY cuts the text at each comma, and UNNEST turns every array
+element into its own row, keeping the id. TRIM removes spaces around each value.
+46 Find the number of business days (excluding weekends) between two dates.
+SQL Copy
+SELECT COUNT(*) AS business_days
+FROM generate_series('2024-01-01'::date, '2024-01-31'::date, INTERVAL '1 day') AS
+WHERE EXTRACT(ISODOW FROM d) < 6;      -- 1 = Monday ... 7 = Sunday
+How it works. Generate every date in the range, then count only those whose ISO weekday
+number is 1 to 5. Public holidays are not removed.
+47 Retrieve the last day of the current month.
+SQL Copy
+SELECT (DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month - 1 day')::date AS 
+-- MySQL: SELECT LAST_DAY(CURDATE());
+How it works. Truncate today to the first day of the month, add one month, then step back one
+day. That is always the last day, whatever the month length.
+48 Write a query to find overlapping date ranges (e.g., booking dates for a
+hotel room).
+SQL Copy
+SELECT a.booking_id AS booking_1, b.booking_id AS booking_2, a.room_id
+FROM bookings a
+JOIN bookings b
+  ON a.room_id = b.room_id
+ AND a.booking_id < b.booking_id
+ AND a.start_date < b.end_date
+ AND b.start_date < a.end_date;
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 18/67
+How it works. Two ranges overlap exactly when each one starts before the other ends. The join
+compares bookings for the same room, and a.booking_id < b.booking_id lists each overlapping
+pair once.
+49 Find customers who made their second purchase within 30 days of their
+first purchase.
+SQL Copy
+WITH r AS (
+  SELECT customer_id, order_date,
+         ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY order_date) AS rn
+  FROM orders
+)
+SELECT f.customer_id
+FROM r f
+JOIN r s ON s.customer_id = f.customer_id AND f.rn = 1 AND s.rn = 2
+WHERE s.order_date <= f.order_date + INTERVAL '30 days';
+How it works. ROW_NUMBER marks each customer's orders as 1st, 2nd and so on. The query
+joins the 1st and 2nd order and keeps customers where the gap is 30 days or less.
+50 Calculate the exact age of an employee in years, months, and days based on
+their birthdate.
+SQL Copy
+SELECT name,
+       EXTRACT(YEAR  FROM AGE(CURRENT_DATE, birthdate)) AS years,
+       EXTRACT(MONTH FROM AGE(CURRENT_DATE, birthdate)) AS months,
+       EXTRACT(DAY   FROM AGE(CURRENT_DATE, birthdate)) AS days
+FROM employees;
+How it works. AGE() returns the exact gap between two dates as years, months and days, and
+EXTRACT pulls out each part.
+51 Find all orders placed in the last 15 minutes.
+SQL Copy
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 19/67
+SQL Copy
+SELECT *
+FROM orders
+WHERE order_date >= NOW() - INTERVAL '15 minutes';
+How it works. NOW() minus 15 minutes gives the cutoff time. Orders at or after it are the recent
+ones. order_date must be a timestamp, not just a date.
+52 Group sales data by financial quarters (Q1, Q2, Q3, Q4).
+SQL Copy
+SELECT 'Q' || EXTRACT(QUARTER FROM sale_date) AS quarter,
+       SUM(revenue) AS revenue
+FROM sales
+GROUP BY 1
+ORDER BY 1;
+How it works. EXTRACT(QUARTER ...) returns 1 to 4 for calendar quarters, and the Q prefix labels
+them. If your financial year starts in April, as in many Indian companies, shift the date first, for
+example sale_date - INTERVAL '3 months'.
+53 Identify users who have been inactive for more than 90 consecutive days.
+SQL Copy
+WITH g AS (
+  SELECT user_id, login_date,
+         LAG(login_date) OVER (PARTITION BY user_id ORDER BY login_date) AS prev
+  FROM logins
+)
+SELECT DISTINCT user_id FROM g WHERE login_date - prev > 90
+UNION
+SELECT user_id FROM logins
+GROUP BY user_id
+HAVING CURRENT_DATE - MAX(login_date) > 90;
+How it works. The first part finds users with a gap of more than 90 days between two logins. The
+second part finds users whose latest login is more than 90 days ago, meaning they are inactive
+right now. UNION combines both lists.
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 20/67
+54 Find the average time difference between a customer's first and last order.
+SQL Copy
+SELECT AVG(last_order - first_order) AS avg_time_between
+FROM (
+  SELECT customer_id,
+         MIN(order_date) AS first_order,
+         MAX(order_date) AS last_order
+  FROM orders
+  GROUP BY customer_id
+) t;
+How it works. The inner query finds each customer's first and last order. Subtracting gives the
+span, and AVG averages the spans across customers.
+55 Write a query to generate a series of all dates between '2024-01-01' and '2024-
+12-31'.
+SQL Copy
+SELECT d::date AS day
+FROM generate_series('2024-01-01'::date, '2024-12-31'::date, INTERVAL '1 day') AS
+How it works. generate_series produces one row per day between the two dates (366 rows,
+since 2024 is a leap year). In MySQL or SQL Server use a recursive CTE.
+56 Calculate the cumulative distribution (CUME_DIST) of employee salaries.
+SQL Copy
+SELECT name, salary,
+       CUME_DIST() OVER (ORDER BY salary) AS cume_dist
+FROM employees;
+How it works. CUME_DIST is the share of employees whose salary is less than or equal to this
+row's salary. The highest salary always gets 1.0.
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 21/67
+57 Write a query to rank employees by salary, but ensure ties receive the same
+rank without skipping numbers (DENSE_RANK).
+SQL Copy
+SELECT name, salary,
+       DENSE_RANK() OVER (ORDER BY salary DESC) AS salary_rank
+FROM employees;
+How it works. With DENSE_RANK, equal salaries share a rank and the next rank is the very next
+number: 1, 1, 2, 3. RANK would give 1, 1, 3, 4.
+58 Find the difference in sales between the current month and the previous month
+using LAG().
+SQL Copy
+WITH m AS (
+  SELECT DATE_TRUNC('month', sale_date) AS month, SUM(revenue) AS rev
+  FROM sales
+  GROUP BY 1
+)
+SELECT month, rev,
+       rev - LAG(rev) OVER (ORDER BY month) AS change_vs_prev_month
+FROM m;
+How it works. Sales are totalled per month. LAG(rev) reads the previous month's total on the
+same row, so subtracting gives the month-over-month change. The first month shows NULL.
+59 Calculate the percentage contribution of each product to its category's
+total sales.
+SQL Copy
+SELECT p.category, p.product_id,
+       SUM(s.revenue) AS product_sales,
+       ROUND(100.0 * SUM(s.revenue)
+             / SUM(SUM(s.revenue)) OVER (PARTITION BY p.category), 2) AS pct_of_c
+FROM sales s
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 22/67
+JOIN products p ON p.product_id = s.product_id
+GROUP BY p.category, p.product_id;
+How it works. Revenue is totalled per product. The window SUM(...) OVER (PARTITION BY
+category) adds the products of each category together, so the division gives each product's share
+of its category.
+60 Find the Nth percentile of response times for web requests.
+SQL Copy
+SELECT PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY response_ms) AS p95
+FROM web_requests;       -- change 0.95 to any Nth percentile / 100
+How it works. PERCENTILE_CONT(0.95) returns the value below which 95% of response times
+fall, interpolating between values when needed. Use PERCENTILE_DISC for an actual observed
+value.
+61 Identify the first product purchased by each customer.
+SQL Copy
+SELECT DISTINCT ON (o.customer_id)
+       o.customer_id, oi.product_id, o.order_date
+FROM orders o
+JOIN order_items oi ON oi.order_id = o.order_id
+ORDER BY o.customer_id, o.order_date, oi.product_id;
+How it works. Rows are sorted by customer and then by date, and DISTINCT ON keeps the first
+row of each customer, which is the earliest purchase. In other databases use ROW_NUMBER()
+and keep row 1.
+62 Find the last non-null value in a time-series dataset (forward fill).
+SQL Copy
+WITH g AS (
+  SELECT ts, value,
+ COUNT(value) OVER (ORDER BY ts) AS grp grows only on non null va
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 23/67
+         COUNT(value) OVER (ORDER BY ts) AS grp      -- grows only on non-null va
+  FROM readings
+)
+SELECT ts, value,
+       FIRST_VALUE(value) OVER (PARTITION BY grp ORDER BY ts) AS filled_value
+FROM g;
+How it works. COUNT(value) ignores NULLs, so the running count only goes up when a real value
+appears. Rows from one real value up to the next NULLs share a group number, and FIRST_VALUE
+copies that real value down. Oracle and SQL Server 2022 can use LAST_VALUE(... IGNORE
+NULLS).
+63 Assign a unique sequential number to each row within a department, ordered
+by hire date.
+SQL Copy
+SELECT emp_id, dept_id, hire_date,
+       ROW_NUMBER() OVER (PARTITION BY dept_id ORDER BY hire_date, emp_id) AS seq
+FROM employees;
+How it works. ROW_NUMBER restarts at 1 in each department and counts up in hire date order.
+Unlike RANK, it never repeats a number.
+64 Calculate the 30-day rolling sum of daily active users.
+SQL Copy
+SELECT activity_date, dau,
+       SUM(dau) OVER (ORDER BY activity_date
+                      RANGE BETWEEN INTERVAL '29 days' PRECEDING AND CURRENT ROW)
+FROM daily_active_users;
+How it works. The window covers the current date and the 29 days before it, 30 days in all. A
+RANGE frame by interval uses real dates, so missing days do not shift the window.
+65 Find the difference between an employee's salary and the highest salary in
+their department.
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 24/67
+SQL Copy
+SELECT name, dept_id, salary,
+       MAX(salary) OVER (PARTITION BY dept_id) - salary AS gap_to_top
+FROM employees;
+How it works. MAX(salary) OVER (PARTITION BY dept_id) puts the department's top salary on
+every row of that department, without collapsing the rows. Subtracting the employee's own
+salary gives the gap.
+66 Write a query to delete duplicate rows from a table using a CTE.
+SQL Copy
+WITH d AS (
+  SELECT ctid,
+         ROW_NUMBER() OVER (PARTITION BY email ORDER BY emp_id) AS rn
+  FROM employees
+)
+DELETE FROM employees
+WHERE ctid IN (SELECT ctid FROM d WHERE rn > 1);
+-- ctid is PostgreSQL's physical row id; in other databases use the primary key
+How it works. Rows with the same email are numbered 1, 2, 3 and so on. Row 1 is the one to
+keep, so every row numbered above 1 is a duplicate and gets deleted. Always run the CTE as a
+SELECT first to check what will be removed.
+67 Find the employees whose salary is higher than the average salary of any
+other department.
+SQL Copy
+SELECT e.*
+FROM employees e
+WHERE e.salary > ANY (
+  SELECT AVG(salary)
+  FROM employees
+  WHERE dept_id <> e.dept_id
+  GROUP BY dept_id
+);
+-- use ALL instead of ANY to beat every other department's average
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 25/67
+How it works. For each employee, the subquery produces the average salary of every other
+department. salary > ANY means the salary is above at least one of those averages. Replace ANY
+with ALL if you need it above all of them.
+68 Use a CTE to find the 5th highest salary.
+SQL Copy
+WITH r AS (
+  SELECT salary,
+         DENSE_RANK() OVER (ORDER BY salary DESC) AS rnk
+  FROM employees
+)
+SELECT DISTINCT salary AS fifth_highest
+FROM r
+WHERE rnk = 5;
+How it works. The CTE ranks distinct salary levels from highest to lowest. Keeping rank 5 returns
+the fifth highest salary. Change 5 to any N.
+69 Write a query to find managers who manage at least 3 employees.
+SQL Copy
+SELECT manager_id, COUNT(*) AS direct_reports
+FROM employees
+WHERE manager_id IS NOT NULL
+GROUP BY manager_id
+HAVING COUNT(*) >= 3;
+How it works. Employees are grouped by their manager and counted, and HAVING keeps
+managers with three or more direct reports. Join to employees afterwards if you need the
+manager's name.
+70 Find the customers who have placed an order greater than the average order
+value of all customers.
+SQL Copy
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 26/67
+SELECT DISTINCT customer_id
+FROM orders
+WHERE amount > (SELECT AVG(amount) FROM orders);
+How it works. The subquery gives the average order value across all orders. Any customer with
+at least one order above it is returned once, thanks to DISTINCT.
+71 Write a query using correlated subquery to find the latest order for
+each customer.
+SQL Copy
+SELECT o.*
+FROM orders o
+WHERE o.order_date = (SELECT MAX(o2.order_date)
+                      FROM orders o2
+                      WHERE o2.customer_id = o.customer_id);
+How it works. The subquery is correlated: for each order it looks up the newest order date of the
+same customer, and the order is kept only if its date equals that. If a customer has two orders
+with the same latest timestamp, both rows are returned.
+72 Identify products that have a higher price than all products in the
+'Accessories' category.
+SQL Copy
+SELECT *
+FROM products
+WHERE price > ALL (SELECT price
+                   FROM products
+                   WHERE category = 'Accessories');
+How it works. price > ALL means the price is higher than every Accessories price, which is the
+same as being higher than the most expensive one. If the Accessories list is empty, ALL is true for
+every product.
+73 Use a recursive CTE to generate the Fibonacci sequence up to 10 numbers.
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 27/67
+SQL Copy
+WITH RECURSIVE fib(n, a, b) AS (
+  SELECT 1, 0::bigint, 1::bigint
+  UNION ALL
+  SELECT n + 1, b, a + b
+  FROM fib
+  WHERE n < 10
+)
+SELECT n, a AS fibonacci_number
+FROM fib;
+How it works. Each row carries two consecutive Fibonacci numbers (a and b). The next row shifts
+them forward: the new a is b and the new b is a + b. The WHERE n < 10 stops the recursion at ten
+numbers (0, 1, 1, 2, 3, 5, 8, 13, 21, 34).
+74 Find all employees who do not belong to the top 3 highest-
+spending departments.
+SQL Copy
+WITH top3 AS (
+  SELECT dept_id
+  FROM employees
+  GROUP BY dept_id
+  ORDER BY SUM(salary) DESC
+  LIMIT 3
+)
+SELECT *
+FROM employees
+WHERE dept_id NOT IN (SELECT dept_id FROM top3);
+How it works. The CTE finds the three departments with the largest salary totals. The main query
+returns everyone whose department is not in that list.
+75 Write a query to find the user who invited the most active users using
+multiple CTEs.
+SQL Copy
+ ( id i it d b i ti )
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 28/67
+-- users(user_id, invited_by, is_active)
+WITH active AS (
+  SELECT user_id, invited_by
+  FROM users
+  WHERE is_active AND invited_by IS NOT NULL
+),
+cnt AS (
+  SELECT invited_by, COUNT(*) AS active_invitees
+  FROM active
+  GROUP BY invited_by
+),
+mx AS (
+  SELECT MAX(active_invitees) AS m FROM cnt
+)
+SELECT invited_by AS user_id, active_invitees
+FROM cnt, mx
+WHERE active_invitees = m;
+How it works. Step one keeps active users who were invited by someone. Step two counts those
+per inviter. Step three finds the highest count, and the final query returns the inviter or inviters
+who match it.
+76 Write a query to swap the values of two columns in a table without using a
+temporary variable.
+SQL Copy
+UPDATE t
+SET a = b,
+    b = a;
+-- PostgreSQL and SQL Server read the old values for both assignments.
+-- MySQL assigns left to right, so there use:  SET a = (@x := a), a = b, b = @x
+How it works. In standard SQL, every expression on the right side of SET is evaluated against the
+original row before any column is changed. That is why both columns can be swapped in one
+statement with no temporary variable.
+77 Update the salary of employees: increase by 10% if < 50k, 5% if >= 50k using a
+single UPDATE statement.
+SQL Copy
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 29/67
+UPDATE employees
+SET salary = CASE
+               WHEN salary < 50000 THEN salary * 1.10
+               ELSE salary * 1.05
+             END;
+How it works. CASE chooses the multiplier for each row inside one UPDATE, so every row is
+changed once with the right rate. Two separate updates could raise someone twice, for example
+49,000 becoming 53,900 and then 56,595.
+78 Write a query to find 'gaps' in a sequence of sequential IDs.
+SQL Copy
+SELECT id + 1 AS gap_start, next_id - 1 AS gap_end
+FROM (
+  SELECT id, LEAD(id) OVER (ORDER BY id) AS next_id
+  FROM seq
+) t
+WHERE next_id - id > 1;
+How it works. LEAD brings the next id onto the current row. If the next id is more than one above
+the current one, the numbers between them are missing, from id + 1 to next_id - 1.
+79 Identify 'islands' of consecutive dates where the stock price increased.
+SQL Copy
+WITH x AS (
+  SELECT trade_date,
+         ROW_NUMBER() OVER (ORDER BY trade_date) AS rn,
+         close_price > LAG(close_price) OVER (ORDER BY trade_date) AS up
+  FROM stock_prices
+),
+g AS (
+  SELECT trade_date,
+         rn - ROW_NUMBER() OVER (ORDER BY trade_date) AS grp
+  FROM x
+  WHERE up
+)
+SELECT MIN(trade_date) AS start_date,
+       MAX(trade_date) AS end_date,
+ COUNT(*) AS days up
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 30/67
+       COUNT(*)        AS days_up
+FROM g
+GROUP BY grp;
+How it works. Every row is flagged as up when the price is higher than the day before. Among the
+up days only, the overall row number minus the running row number stays constant inside an
+unbroken run, so it identifies each island.
+80 Determine if two tables have the exact same data (row for row).
+SQL Copy
+-- no rows returned means the tables hold the same rows
+(SELECT * FROM table_a EXCEPT ALL SELECT * FROM table_b)
+UNION ALL
+(SELECT * FROM table_b EXCEPT ALL SELECT * FROM table_a);
+How it works. The first part returns rows that are in A but not in B, and the second part the
+reverse. EXCEPT ALL also respects duplicate counts. If both parts are empty, the tables match
+row for row.
+81 Write a query to randomly sample 10% of the rows in a large table.
+SQL Copy
+SELECT *
+FROM big_table TABLESAMPLE BERNOULLI (10);    -- about 10% of rows
+-- portable version
+SELECT * FROM big_table WHERE random() < 0.10;
+How it works. TABLESAMPLE reads a random share of the table directly, which is quicker than
+scanning and filtering every row. The result is approximately, not exactly, 10%.
+82 Find the exact center point (lat/long) of all customers' locations.
+SQL Copy
+SELECT AVG(lat) AS center_lat,
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 31/67
+       AVG(lon) AS center_lon
+FROM customers;
+-- for accurate results over large distances use PostGIS:
+-- SELECT ST_Centroid(ST_Collect(ST_MakePoint(lon, lat))) FROM customers;
+How it works. Averaging latitude and longitude gives the geometric centre. It is a good
+approximation for customers in one city or region, but over very large areas the curve of the earth
+makes it less exact.
+83 Write a query to unpivot columns into rows.
+SQL Copy
+SELECT w.id, q.quarter, q.amount
+FROM sales_wide w
+CROSS JOIN LATERAL (
+  VALUES ('Q1', w.q1), ('Q2', w.q2), ('Q3', w.q3), ('Q4', w.q4)
+) AS q(quarter, amount);
+How it works. For every wide row, the VALUES list creates four small rows, one per column, and
+each is joined back to its id. SQL Server and Oracle have UNPIVOT for the same job.
+84 Find the maximum value across 4 different columns for each row.
+SQL Copy
+SELECT id, GREATEST(c1, c2, c3, c4) AS max_value
+FROM t;
+-- SQL Server 2022+ also supports GREATEST; older versions need CASE or CROSS APP
+How it works. GREATEST compares the values across columns of one row. Note that PostgreSQL
+ignores NULLs in GREATEST, while MySQL returns NULL if any value is NULL.
+85 Write a query to calculate the weighted average of product ratings.
+SQL Copy
+-- ratings(product_id, rating, votes)
+SELECT product id
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 32/67
+SELECT product_id,
+       SUM(rating * votes)::numeric / SUM(votes) AS weighted_avg_rating
+FROM ratings
+GROUP BY product_id;
+How it works. A weighted average multiplies each value by its weight, adds those up and divides
+by the total weight. Here the weight is the number of votes, so a 4.8 from 1,000 votes counts
+more than a 5.0 from 2 votes.
+86 Write an optimized query using EXISTS instead of IN for checking a
+large subquery.
+SQL Copy
+SELECT c.*
+FROM customers c
+WHERE EXISTS (
+  SELECT 1
+  FROM orders o
+  WHERE o.customer_id = c.customer_id
+    AND o.amount > 1000
+);
+How it works. EXISTS stops searching as soon as one matching order is found, and it does not
+have to build a full list of ids the way IN with a large subquery can. Modern optimisers often treat
+them the same, but EXISTS is the safer choice for big tables and for NULLs.
+87 Demonstrate how to write a query that utilizes partition pruning on a
+date column.
+SQL Copy
+CREATE TABLE sales_p (
+  sale_id   bigint,
+  sale_date date NOT NULL,
+  revenue   numeric
+) PARTITION BY RANGE (sale_date);
+CREATE TABLE sales_2024 PARTITION OF sales_p
+  FOR VALUES FROM ('2024-01-01') TO ('2025-01-01');
+CREATE TABLE sales_2025 PARTITION OF sales_p
+  FOR VALUES FROM ('2025-01-01') TO ('2026-01-01');
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 33/67
+-- the plan touches only sales_2024
+EXPLAIN
+SELECT SUM(revenue)
+FROM sales_p
+WHERE sale_date >= '2024-03-01' AND sale_date < '2024-04-01';
+How it works. The table is split into one partition per year. When the WHERE clause filters on the
+partition column with plain comparisons, the database skips the other partitions (partition
+pruning). Do not wrap the column in a function such as YEAR(sale_date), or pruning stops
+working.
+88 Rewrite a slow NOT IN subquery containing NULL values to ensure it
+executes correctly.
+SQL Copy
+-- NOT IN returns no rows at all if the subquery contains a NULL
+SELECT * FROM customers
+WHERE customer_id NOT IN (SELECT customer_id FROM blocked);   -- risky
+-- correct and usually faster
+SELECT c.*
+FROM customers c
+WHERE NOT EXISTS (
+  SELECT 1 FROM blocked b WHERE b.customer_id = c.customer_id
+);
+How it works. x NOT IN (1, 2, NULL) evaluates to unknown, never true, so the whole query
+silently returns nothing. NOT EXISTS compares rows one by one and ignores NULLs, so it
+behaves as expected. Adding WHERE customer_id IS NOT NULL inside the NOT IN subquery also
+fixes it.
+89 Write a query using GROUPING SETS to get totals for multiple
+dimension combinations.
+SQL Copy
+SELECT region, product, SUM(revenue) AS revenue
+FROM sales
+GROUP BY GROUPING SETS (
+  (region, product),
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 34/67
+  (region),
+  (product),
+  ()
+);
+How it works. GROUPING SETS runs several GROUP BY queries in one statement. This one
+returns totals by region and product, by region only, by product only, and the grand total (the
+empty set). Columns not in a set show NULL.
+90 Demonstrate the use of the ROLLUP operator for hierarchical aggregations.
+SQL Copy
+SELECT year, quarter, SUM(revenue) AS revenue
+FROM sales_by_period
+GROUP BY ROLLUP (year, quarter)
+ORDER BY year, quarter;
+How it works. ROLLUP builds hierarchical subtotals from the most detailed level up: each year
+and quarter, then a total for each year, then one grand total. The order of the columns matters,
+because the hierarchy goes from right to left.
+91 Use the CUBE operator to generate all possible aggregation combinations for
+Region and Product.
+SQL Copy
+SELECT region, product, SUM(revenue) AS revenue
+FROM sales
+GROUP BY CUBE (region, product);
+How it works. CUBE returns every possible combination of the listed columns: region and
+product, region only, product only, and the grand total. With n columns that is 2 to the power n
+groupings.
+92 Write a query to find the intersection of two large datasets efficiently.
+SQL Copy
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 35/67
+SELECT DISTINCT a.customer_id
+FROM table_a a
+WHERE EXISTS (
+  SELECT 1 FROM table_b b WHERE b.customer_id = a.customer_id
+);
+-- make it fast: CREATE INDEX ON table_b (customer_id);
+How it works. EXISTS lets the database use an index on table_b and stop at the first match, so it
+avoids sorting and comparing both full tables the way INTERSECT can. An index on the join
+column is what makes it efficient on large data.
+93 Demonstrate how to avoid a Cartesian product (cross join) when joining
+multiple fact tables.
+SQL Copy
+-- aggregate each fact table to the join grain first, then join
+WITH s AS (
+  SELECT product_id, SUM(revenue) AS revenue
+  FROM sales
+  GROUP BY product_id
+),
+r AS (
+  SELECT product_id, SUM(returned_qty) AS returned_qty
+  FROM returns
+  GROUP BY product_id
+)
+SELECT p.product_id, s.revenue, r.returned_qty
+FROM products p
+LEFT JOIN s ON s.product_id = p.product_id
+LEFT JOIN r ON r.product_id = p.product_id;
+How it works. Joining two fact tables directly to a product multiplies their rows: 5 sales times 3
+returns gives 15 rows for one product and inflated totals. Summing each fact table down to one
+row per product first means every join is one to one, so no rows are multiplied.
+94 Write a query to detect circular references in an employee-manager hierarchy.
+SQL Copy
+WITH RECURSIVE walk AS (
+ SELECT id AS t t id id AS t id ARRAY[ id] AS th
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 36/67
+  SELECT emp_id AS start_id, manager_id AS current_id, ARRAY[emp_id] AS path
+  FROM employees
+  WHERE manager_id IS NOT NULL
+  UNION ALL
+  SELECT w.start_id, e.manager_id, w.path || w.current_id
+  FROM walk w
+  JOIN employees e ON e.emp_id = w.current_id
+  WHERE e.manager_id IS NOT NULL
+    AND w.current_id <> ALL (w.path)      -- stop once a node repeats
+)
+SELECT DISTINCT start_id AS emp_in_cycle
+FROM walk
+WHERE current_id = start_id;
+How it works. Starting from each employee, the query follows manager links upward and records
+the path. If the walk comes back to the employee it started from, that employee is part of a loop.
+The path check stops the recursion so a loop cannot run forever.
+95 Calculate the Jaccard similarity index between the purchase histories of
+two users.
+SQL Copy
+-- purchases(user_id, product_id); compare users 1 and 2
+WITH a AS (SELECT DISTINCT product_id FROM purchases WHERE user_id = 1),
+     b AS (SELECT DISTINCT product_id FROM purchases WHERE user_id = 2)
+SELECT (SELECT COUNT(*) FROM a JOIN b USING (product_id))::numeric
+     / (SELECT COUNT(*) FROM (SELECT product_id FROM a
+                              UNION
+                              SELECT product_id FROM b) u) AS jaccard_index;
+How it works. The Jaccard index is the number of products both users bought divided by the
+number of products either of them bought. It runs from 0 (nothing in common) to 1 (identical
+histories). The join counts the overlap and the UNION counts the combined set.
+Section 2 · Pandas pandas · numpy · Q1–Q95
+1 Find the second highest salary from the Employee table.
+PANDAS Copy
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 37/67
+second_highest = employees['salary'].drop_duplicates().nlargest(2).iloc[-1]
+How it works. drop_duplicates() removes repeated salaries so ties do not count twice.
+nlargest(2) keeps the two biggest values and iloc[-1] picks the smaller of them.
+2 Retrieve duplicate records in a table based on a specific column.
+PANDAS Copy
+dups = employees[employees.duplicated(subset='email', keep=False)]
+# or just the counts
+counts = employees['email'].value_counts()
+counts[counts > 1]
+How it works. duplicated(subset='email', keep=False) marks every row whose email appears
+more than once, including the first one, so you see all copies. value_counts() gives the same
+information as a count per value.
+3 Find all employees who earn more than their direct manager.
+PANDAS Copy
+df = employees.merge(employees, left_on='manager_id', right_on='emp_id',
+                     suffixes=('', '_mgr'))
+res = df.loc[df['salary'] > df['salary_mgr'],
+             ['name', 'salary', 'name_mgr', 'salary_mgr']]
+How it works. Merging the table with itself attaches each employee's manager columns, with the
+suffix _mgr on the manager side. A boolean filter on the two salary columns keeps the employees
+who out-earn their manager.
+4 Count the number of employees in each department having more than
+5 employees.
+PANDAS Copy
+counts = employees.groupby('dept_id').size()
+res = counts[counts > 5].reset_index(name='emp_count')
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 38/67
+How it works. groupby().size() returns the row count per department as a Series. Filtering that
+Series with a boolean condition plays the role of HAVING.
+5 Find employees who joined the company in the last 6 months.
+PANDAS Copy
+cutoff = pd.Timestamp.today().normalize() - pd.DateOffset(months=6)
+recent = employees[employees['hire_date'] >= cutoff]
+How it works. DateOffset(months=6) subtracts calendar months, so it handles different month
+lengths correctly. The comparison keeps rows with hire dates on or after the cutoff.
+6 Retrieve all departments that currently have no assigned employees.
+PANDAS Copy
+empty_depts = departments[~departments['dept_id'].isin(employees['dept_id'])]
+How it works. isin() checks whether each department id appears among the employees'
+department ids. The ~ operator flips the result so only unmatched departments remain.
+7 Write a query to calculate the median salary of all employees.
+PANDAS Copy
+median_salary = employees['salary'].median()
+How it works. Series.median() sorts the values internally and returns the middle one, averaging
+the two middle values for an even count. Missing values are skipped.
+8 Calculate the running total of salaries partitioned by department.
+PANDAS Copy
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 39/67
+employees = employees.sort_values(['dept_id', 'hire_date', 'emp_id'])
+employees['running_total'] = employees.groupby('dept_id')['salary'].cumsum()
+How it works. Sorting first fixes the order of the rows. groupby('dept_id') then cumsum() keeps a
+separate running total inside each department.
+9 Find the longest consecutive streak of daily logins for each user.
+PANDAS Copy
+d = (logins.drop_duplicates(['user_id', 'login_date'])
+           .sort_values(['user_id', 'login_date']))
+d['grp'] = d['login_date'] - pd.to_timedelta(d.groupby('user_id').cumcount(), uni
+longest = (d.groupby(['user_id', 'grp']).size()
+            .groupby('user_id').max()
+            .reset_index(name='longest_streak'))
+How it works. cumcount() numbers each user's dates 0, 1, 2 and so on. Subtracting that many
+days from the login date gives a constant for every unbroken run. Grouping by user and that
+constant gives streak lengths, and the second groupby takes the largest.
+10 Write a recursive query to find the full reporting chain (hierarchy) for a
+given employee.
+PANDAS Copy
+def reporting_chain(emp_id):
+    lookup = employees.set_index('emp_id')
+    rows, seen = [], set()
+    while pd.notna(emp_id) and emp_id not in seen:
+        seen.add(emp_id)
+        r = lookup.loc[emp_id]
+        rows.append({'level': len(rows) + 1, 'emp_id': emp_id, 'name': r['name']}
+        emp_id = r['manager_id']
+    return pd.DataFrame(rows)
+reporting_chain(101)
+How it works. The loop starts at the employee and keeps moving to manager_id until it reaches a
+missing manager (the top). The seen set stops the loop if the data accidentally contains a cycle.
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 40/67
+11 Retrieve the top 3 highest paid employees in every department.
+PANDAS Copy
+employees['rnk'] = employees.groupby('dept_id')['salary'].rank(method='dense', as
+top3 = employees[employees['rnk'] <= 3]
+How it works. rank(method='dense', ascending=False) inside each department group matches
+DENSE_RANK. Filtering on rank <= 3 keeps the top three pay levels per department.
+12 Find all users who made a purchase on their sign-up date.
+PANDAS Copy
+m = customers.merge(orders, on='customer_id')
+same_day = (m[m['order_date'].dt.normalize() == m['signup_date']]
+              [['customer_id', 'name']].drop_duplicates())
+How it works. dt.normalize() strips the time of day from the order timestamp so it can be
+compared with the sign-up date. drop_duplicates() leaves one row per customer.
+13 List the names of employees whose names start with the letter 'A' and end
+with 'n'.
+PANDAS Copy
+names = employees.loc[
+    employees['name'].str.startswith('A') & employees['name'].str.endswith('n'),
+    'name']
+How it works. Two string tests are combined with & so both must be true. startswith and
+endswith are case sensitive, just like the SQL version.
+14 Find the total number of orders placed on weekends (Saturday and Sunday).
+PANDAS Copy
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 41/67
+PANDAS Copy
+weekend_orders = (orders['order_date'].dt.dayofweek >= 5).sum()   # Mon=0 ... Sun
+How it works. Pandas numbers Monday as 0 and Sunday as 6, so values of 5 or more are
+Saturday and Sunday. Summing the True values counts them.
+15 Identify customers who have purchased every single product in the
+'Electronics' category.
+PANDAS Copy
+elec = products.loc[products['category'] == 'Electronics', 'product_id']
+m = orders.merge(order_items, on='order_id')
+m = m[m['product_id'].isin(elec)]
+bought = m.groupby('customer_id')['product_id'].nunique()
+all_electronics = bought[bought == len(elec)].index
+How it works. Keep only Electronics purchases, count unique products per customer with
+nunique(), and keep customers whose count equals the size of the Electronics catalogue.
+16 Write a query to perform a full outer join without using the FULL OUTER
+JOIN keyword.
+PANDAS Copy
+left = table_a.merge(table_b, on='id', how='left', suffixes=('_a', '_b'))
+right_only = (table_b[~table_b['id'].isin(table_a['id'])]
+              .rename(columns={'val': 'val_b'}))
+full = pd.concat([left, right_only], ignore_index=True)
+# built-in shortcut: table_a.merge(table_b, on='id', how='outer')
+How it works. The same two parts are built separately and stacked with concat(). The built-in
+how='outer' does it in one call, and is shown as the shortcut.
+17 Find all employee-manager pairs who work in the same physical
+office location.
+PANDAS Copy
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 42/67
+df = employees.merge(employees, left_on='manager_id', right_on='emp_id',
+                     suffixes=('', '_mgr'))
+pairs = df.loc[df['office_location'] == df['office_location_mgr'],
+               ['name', 'name_mgr', 'office_location']]
+How it works. After merging each employee with their manager, comparing the two office
+columns keeps only the pairs that share an office.
+18 Retrieve the list of products that have never been sold.
+PANDAS Copy
+never_sold = products[~products['product_id'].isin(order_items['product_id'])]
+How it works. isin() tests each product id against the set of ids that were sold, and ~ keeps those
+that were not.
+19 Write a query to find the common records between two tables without
+using INTERSECT.
+PANDAS Copy
+common = table_a.merge(table_b, how='inner').drop_duplicates()
+How it works. With no on= argument, merge() joins on all columns the two DataFrames share, so
+only identical rows survive an inner merge.
+20 Find customers who bought 'Product A' but did not buy 'Product B'.
+PANDAS Copy
+b = (orders.merge(order_items, on='order_id')
+           .merge(products, on='product_id'))
+buyers_a = set(b.loc[b['product_name'] == 'Product A', 'customer_id'])
+buyers_b = set(b.loc[b['product_name'] == 'Product B', 'customer_id'])
+only_a = buyers_a - buyers_b
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 43/67
+How it works. Two Python sets hold the customers for each product, and set subtraction (A
+minus B) gives those who bought A only.
+21 Write a query to cross join two tables and explain a scenario where this is
+practically useful.
+PANDAS Copy
+variants = sizes.merge(colors, how='cross')
+How it works. merge(how='cross') builds the same cartesian product. The result has len(sizes)
+times len(colors) rows.
+22 Find all pairs of employees who share the same hire date.
+PANDAS Copy
+m = employees.merge(employees, on='hire_date', suffixes=('_1', '_2'))
+pairs = m[m['emp_id_1'] < m['emp_id_2']][['name_1', 'name_2', 'hire_date']]
+How it works. The self merge produces every combination with the same hire date. Keeping
+emp_id_1 < emp_id_2 drops self pairs and mirror duplicates.
+23 Retrieve the department name and the total salary spend, including
+departments with 0 spend.
+PANDAS Copy
+m = departments.merge(employees, on='dept_id', how='left')
+spend = m.groupby('dept_name')['salary'].sum().reset_index(name='total_salary')
+How it works. A left merge keeps empty departments, which get a NaN salary. sum() treats NaN
+as zero, so those departments show 0 automatically.
+24 List the top 5 most frequently bought product pairs (items bought together in
+the same order).
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 44/67
+)
+PANDAS Copy
+from itertools import combinations
+from collections import Counter
+pairs = Counter()
+for _, items in order_items.groupby('order_id')['product_id']:
+    pairs.update(combinations(sorted(set(items)), 2))
+top5 = pd.DataFrame(pairs.most_common(5), columns=['pair', 'times_together'])
+How it works. For each order the code builds every two-product combination and counts them in
+a Counter. most_common(5) returns the five most frequent pairs.
+25 Find the supplier who supplies the maximum number of distinct products.
+PANDAS Copy
+cnt = products.groupby('supplier_id')['product_id'].nunique()
+top_supplier = cnt[cnt == cnt.max()]
+How it works. nunique() counts distinct products per supplier. Filtering for the maximum returns
+all suppliers that tie for first place.
+26 Find the average salary of employees, excluding the highest and
+lowest salaries.
+PANDAS Copy
+s = employees['salary']
+trimmed_avg = s[(s != s.max()) & (s != s.min())].mean()
+How it works. A boolean mask removes every row equal to the maximum or minimum, then
+mean() averages the rest.
+27 Write a query to find the department with the highest average salary.
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 45/67
+PANDAS Copy
+top_dept = employees.groupby('dept_id')['salary'].mean().nlargest(1)
+How it works. groupby().mean() gives each department's average, and nlargest(1) returns the
+highest one.
+28 Calculate the percentage of total company revenue contributed by
+each region.
+PANDAS Copy
+rev = orders.groupby('region')['amount'].sum()
+pct = (rev / rev.sum() * 100).round(2)
+How it works. Region totals divided by the grand total give the share. Multiplying by 100 and
+rounding gives a percentage.
+29 Find the day of the week that has the highest average order volume.
+PANDAS Copy
+daily = orders.groupby(orders['order_date'].dt.date).size()
+daily.index = pd.to_datetime(daily.index)
+best_day = daily.groupby(daily.index.day_name()).mean().nlargest(1)
+How it works. The first line counts orders per date. The second step labels each date with its
+weekday name and averages the daily counts per weekday.
+30 Write a query to pivot rows into columns (e.g., monthly sales data into 12
+month columns).
+PANDAS Copy
+sales['month'] = sales['sale_date'].dt.month
+pivot = sales.pivot_table(index='product_id', columns='month',
+                          values='revenue', aggfunc='sum', fill_value=0)
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 46/67
+How it works. pivot_table() does the whole job: products become rows, months become
+columns, and revenue is summed in each cell. fill_value=0 replaces months with no sales.
+31 Find the mode (most frequent value) of the 'rating' column in the reviews table.
+PANDAS Copy
+rating_mode = reviews['rating'].mode()      # a Series, holds all values on a tie
+first_mode = reviews['rating'].mode().iloc[0]
+How it works. Series.mode() returns the most frequent value or values. When two ratings tie,
+both are returned, and iloc[0] picks the first.
+32 Calculate the year-over-year (YoY) growth rate in sales revenue.
+PANDAS Copy
+yearly = sales.groupby(sales['sale_date'].dt.year)['revenue'].sum()
+yoy = (yearly.pct_change() * 100).round(2)
+How it works. pct_change() calculates (current minus previous) divided by previous for each year
+in one step.
+33 Find all products whose price is above the average price of products in their
+respective category.
+PANDAS Copy
+avg_by_cat = products.groupby('category')['price'].transform('mean')
+above_avg = products[products['price'] > avg_by_cat]
+How it works. transform('mean') returns each row's category average, aligned with the original
+rows, so a direct comparison works.
+34 Write a query to find the moving average of sales over a 7-day window.
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 47/67
+PANDAS Copy
+daily_sales = daily_sales.sort_values('sale_date')
+daily_sales['ma_7d'] = daily_sales['revenue'].rolling(window=7, min_periods=1).me
+How it works. rolling(7) averages the current value and the previous six. min_periods=1 lets the
+first few days average whatever is available, matching the SQL result.
+35 Identify departments where the total salary spend exceeds $1,000,000.
+PANDAS Copy
+total = employees.groupby('dept_id')['salary'].sum()
+big_depts = total[total > 1_000_000]
+How it works. Sum per department, then filter the resulting Series with a boolean condition.
+36 Write a query to extract the domain name from an email address column.
+PANDAS Copy
+employees['domain'] = employees['email'].str.split('@').str[1]
+How it works. str.split('@') makes a list for each email, and .str[1] takes the second element.
+37 Find all employees whose phone numbers do not match a specific regex
+pattern (e.g., xxx-xxx-xxxx).
+PANDAS Copy
+bad_phones = employees[~employees['phone'].str.match(r'^\d{3}-\d{3}-\d{4}$', na=F
+How it works. str.match() tests the same pattern, ~ flips it, and na=False treats missing phones
+as non-matching so they are listed too.
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 48/67
+38 Concatenate all employee names in a department into a single comma-
+separated string.
+PANDAS Copy
+names = (employees.groupby('dept_id')['name']
+                  .agg(lambda s: ', '.join(sorted(s)))
+                  .reset_index(name='employees'))
+How it works. For each department, the lambda sorts the names and joins them with a comma
+and a space.
+39 Write a query to reverse a string value in a specific column.
+PANDAS Copy
+employees['reversed_name'] = employees['name'].str[::-1]
+How it works. .str[::-1] applies Python's slice step of -1 to every string, which reverses it.
+40 Find the length of the longest employee name in the company.
+PANDAS Copy
+longest = employees['name'].str.len().max()
+How it works. str.len() gives each name's length and max() takes the biggest.
+41 Extract the first name and last name from a 'Full Name' column.
+PANDAS Copy
+parts = people['full_name'].str.split(' ', n=1, expand=True)
+people['first_name'] = parts[0]
+people['last_name'] = parts[1]
+How it works. split(' ', n=1, expand=True) cuts only at the first space and returns two columns,
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 49/67
+which are assigned to first_name and last_name.
+42 Write a query to find words in a text column that contain consecutive
+repeating letters.
+PANDAS Copy
+hits = docs[docs['body'].str.contains(r'([A-Za-z])\1', regex=True, na=False)]
+How it works. str.contains() with the same regular expression flags every row that has a doubled
+letter. na=False skips missing text.
+43 Replace all occurrences of the word 'Inc.' with 'Incorporated' in the
+company_name column.
+PANDAS Copy
+companies['company_name'] = companies['company_name'].str.replace(
+    'Inc.', 'Incorporated', regex=False)
+How it works. regex=False is important: with a regular expression the dot would match any
+character, not just a literal full stop.
+44 Write a query to find rows where a JSON column contains a specific key-
+value pair.
+PANDAS Copy
+import json
+parsed = events['payload'].apply(lambda x: json.loads(x) if isinstance(x, str) el
+active = events[parsed.apply(lambda d: d.get('status') == 'active')]
+How it works. If the column holds JSON text it is parsed into dictionaries first. Then each
+dictionary is checked for the key and value.
+45 Convert a comma separated string in a single row into multiple rows
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 50/67
+45 Convert a comma-separated string in a single row into multiple rows.
+PANDAS Copy
+out = (items.assign(tag=items['tags'].str.split(','))
+            .explode('tag'))
+out['tag'] = out['tag'].str.strip()
+How it works. split(',') makes a list in each row, and explode() gives every list element its own row
+while repeating the other columns.
+46 Find the number of business days (excluding weekends) between two dates.
+PANDAS Copy
+business_days = len(pd.bdate_range('2024-01-01', '2024-01-31'))
+# numpy alternative (end date is excluded): np.busday_count('2024-01-01', '2024-0
+How it works. bdate_range() builds only the Monday to Friday dates between the two ends,
+inclusive, and len() counts them.
+47 Retrieve the last day of the current month.
+PANDAS Copy
+last_day = pd.Timestamp.today().normalize() + pd.offsets.MonthEnd(0)
+How it works. MonthEnd(0) rolls the date forward to the end of the current month, and leaves it
+unchanged if it already is the last day.
+48 Write a query to find overlapping date ranges (e.g., booking dates for a
+hotel room).
+PANDAS Copy
+m = bookings.merge(bookings, on='room_id', suffixes=('_a', '_b'))
+overlaps = m[(m['booking_id_a'] < m['booking_id_b'])
+             & (m['start date a'] < m['end date b'])
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 51/67
+_ _ _ _
+             & (m['start_date_b'] < m['end_date_a'])]
+How it works. Merging on room_id creates all pairs of bookings for the same room. The two date
+comparisons are the overlap test, and the id comparison removes self pairs and mirrored pairs.
+49 Find customers who made their second purchase within 30 days of their
+first purchase.
+PANDAS Copy
+o = orders.sort_values('order_date').copy()
+o['rn'] = o.groupby('customer_id').cumcount() + 1
+first, second = o[o['rn'] == 1], o[o['rn'] == 2]
+m = first.merge(second, on='customer_id', suffixes=('_1', '_2'))
+quick = m.loc[m['order_date_2'] - m['order_date_1'] <= pd.Timedelta(days=30), 'cu
+How it works. Orders are numbered per customer after sorting by date. The first and second
+orders are merged side by side and their date difference is compared with 30 days.
+50 Calculate the exact age of an employee in years, months, and days based on
+their birthdate.
+PANDAS Copy
+from dateutil.relativedelta import relativedelta
+today = pd.Timestamp.today().normalize()
+rd = employees['birthdate'].apply(lambda b: relativedelta(today, b))
+employees['years']  = rd.apply(lambda r: r.years)
+employees['months'] = rd.apply(lambda r: r.months)
+employees['days']   = rd.apply(lambda r: r.days)
+How it works. relativedelta works out calendar years, months and days between two dates,
+which a plain subtraction cannot do because it only gives days.
+51 Find all orders placed in the last 15 minutes.
+PANDAS Copy
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 52/67
+recent = orders[orders['order_date'] >= pd.Timestamp.now() - pd.Timedelta(minutes
+How it works. Timedelta(minutes=15) is subtracted from the current time, and the comparison
+keeps orders after that moment.
+52 Group sales data by financial quarters (Q1, Q2, Q3, Q4).
+PANDAS Copy
+q = sales.groupby(sales['sale_date'].dt.quarter)['revenue'].sum()
+q.index = ['Q' + str(i) for i in q.index]
+How it works. dt.quarter gives 1 to 4, revenue is summed per quarter, and the index is relabelled
+Q1 to Q4. For an April start use (sale_date - pd.DateOffset(months=3)).dt.quarter.
+53 Identify users who have been inactive for more than 90 consecutive days.
+PANDAS Copy
+l = logins.sort_values(['user_id', 'login_date']).copy()
+l['gap'] = l.groupby('user_id')['login_date'].diff().dt.days
+past_gap = set(l.loc[l['gap'] > 90, 'user_id'])
+last = logins.groupby('user_id')['login_date'].max()
+inactive_now = set(last[(pd.Timestamp.today().normalize() - last).dt.days > 90].i
+inactive_users = past_gap | inactive_now
+How it works. diff() gives the days between consecutive logins per user. A second check looks at
+the last login against today. The two sets are merged with the | operator.
+54 Find the average time difference between a customer's first and last order.
+PANDAS Copy
+g = orders.groupby('customer_id')['order_date'].agg(['min', 'max'])
+avg_gap = (g['max'] - g['min']).mean()
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 53/67
+How it works. agg(['min','max']) gives both dates per customer, the difference is a time span, and
+mean() averages it.
+55 Write a query to generate a series of all dates between '2024-01-01' and '2024-
+12-31'.
+PANDAS Copy
+dates = pd.date_range('2024-01-01', '2024-12-31', freq='D')
+How it works. date_range with freq='D' builds the same 366 daily dates.
+56 Calculate the cumulative distribution (CUME_DIST) of employee salaries.
+PANDAS Copy
+employees['cume_dist'] = employees['salary'].rank(method='max', pct=True)
+How it works. rank(method='max', pct=True) gives each salary the share of rows at or below it,
+using the highest rank for ties, which is exactly CUME_DIST.
+57 Write a query to rank employees by salary, but ensure ties receive the same
+rank without skipping numbers (DENSE_RANK).
+PANDAS Copy
+employees['salary_rank'] = employees['salary'].rank(method='dense', ascending=Fal
+How it works. method='dense' gives ties the same rank with no skipped numbers.
+ascending=False makes the highest salary rank 1.
+58 Find the difference in sales between the current month and the previous month
+using LAG().
+PANDAS Copy
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 54/67
+m = sales.groupby(sales['sale_date'].dt.to_period('M'))['revenue'].sum()
+change = m.diff()
+How it works. diff() subtracts the previous month from each month. The first month is NaN
+because it has no previous month.
+59 Calculate the percentage contribution of each product to its category's
+total sales.
+PANDAS Copy
+t = (sales.merge(products[['product_id', 'category']], on='product_id')
+          .groupby(['category', 'product_id'])['revenue'].sum())
+pct = (t / t.groupby(level='category').transform('sum') * 100).round(2)
+How it works. The category total is repeated against each product with transform('sum'), and
+dividing the product total by it gives the percentage.
+60 Find the Nth percentile of response times for web requests.
+PANDAS Copy
+n = 95
+p = web_requests['response_ms'].quantile(n / 100)
+How it works. quantile(0.95) gives the same 95th percentile with linear interpolation.
+61 Identify the first product purchased by each customer.
+PANDAS Copy
+m = (orders.merge(order_items, on='order_id')
+           .sort_values(['customer_id', 'order_date', 'product_id']))
+first_product = m.drop_duplicates('customer_id')[['customer_id', 'product_id', 'o
+How it works. After sorting by customer and date, drop_duplicates('customer_id') keeps only the
+first row per customer.
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 55/67
+p
+62 Find the last non-null value in a time-series dataset (forward fill).
+PANDAS Copy
+readings = readings.sort_values('ts')
+readings['filled_value'] = readings['value'].ffill()
+How it works. ffill() copies the last known value forward over every missing value, after the rows
+are sorted by time.
+63 Assign a unique sequential number to each row within a department, ordered
+by hire date.
+PANDAS Copy
+employees = employees.sort_values(['dept_id', 'hire_date', 'emp_id'])
+employees['seq_no'] = employees.groupby('dept_id').cumcount() + 1
+How it works. cumcount() counts rows from 0 within each department, so adding 1 gives 1, 2, 3
+and so on.
+64 Calculate the 30-day rolling sum of daily active users.
+PANDAS Copy
+dau = daily_active_users.sort_values('activity_date').set_index('activity_date')
+dau['rolling_30d'] = dau['dau'].rolling('30D').sum()
+How it works. With a date index, rolling('30D') uses a true 30 day time window, which also
+handles gaps in the dates.
+65 Find the difference between an employee's salary and the highest salary in
+their department.
+PANDAS Copy
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 56/67
+py
+employees['gap_to_top'] = (employees.groupby('dept_id')['salary'].transform('max
+                           - employees['salary'])
+How it works. transform('max') returns the department maximum for each row, so the
+subtraction works row by row.
+66 Write a query to delete duplicate rows from a table using a CTE.
+PANDAS Copy
+employees = employees.drop_duplicates(subset='email', keep='first')
+How it works. drop_duplicates keeps the first row for each email and drops the rest. The result is
+a new DataFrame, so the original is not changed until you assign it back.
+67 Find the employees whose salary is higher than the average salary of any
+other department.
+PANDAS Copy
+avg = employees.groupby('dept_id')['salary'].mean()
+def beats_another_dept(row):
+    return (row['salary'] > avg.drop(row['dept_id'])).any()   # use .all() for AL
+higher = employees[employees.apply(beats_another_dept, axis=1)]
+How it works. The department averages are computed once. For each employee, their own
+department is dropped and the salary is compared with the remaining averages. any() mirrors
+ANY, and all() would mirror ALL.
+68 Use a CTE to find the 5th highest salary.
+PANDAS Copy
+fifth = employees['salary'].drop_duplicates().nlargest(5).iloc[-1]
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 57/67
+How it works. Distinct salaries are sorted from the top, the five largest are kept, and the last of
+them is the fifth highest.
+69 Write a query to find managers who manage at least 3 employees.
+PANDAS Copy
+reports = employees['manager_id'].value_counts()
+managers = reports[reports >= 3]
+How it works. value_counts() counts how many employees point to each manager_id, and the
+filter keeps counts of at least 3.
+70 Find the customers who have placed an order greater than the average order
+value of all customers.
+PANDAS Copy
+avg_order = orders['amount'].mean()
+big_spenders = orders.loc[orders['amount'] > avg_order, 'customer_id'].unique()
+How it works. The average is calculated once, orders above it are selected, and unique() lists
+each customer once.
+71 Write a query using correlated subquery to find the latest order for
+each customer.
+PANDAS Copy
+latest = orders.loc[orders.groupby('customer_id')['order_date'].idxmax()]
+How it works. idxmax() returns the row label of the newest order for each customer, and loc
+picks those rows. It returns one row per customer even on ties.
+72 Identify products that have a higher price than all products in the
+'Accessories' category
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 58/67
+Accessories  category.
+PANDAS Copy
+max_acc = products.loc[products['category'] == 'Accessories', 'price'].max()
+pricier = products[products['price'] > max_acc]
+How it works. Beating every accessory is the same as beating the maximum accessory price, so a
+single comparison is enough.
+73 Use a recursive CTE to generate the Fibonacci sequence up to 10 numbers.
+PANDAS Copy
+fib = [0, 1]
+while len(fib) < 10:
+    fib.append(fib[-1] + fib[-2])
+series = pd.Series(fib, index=range(1, 11), name='fibonacci_number')
+How it works. A loop appends the sum of the last two values until the list has ten numbers.
+74 Find all employees who do not belong to the top 3 highest-
+spending departments.
+PANDAS Copy
+top3 = employees.groupby('dept_id')['salary'].sum().nlargest(3).index
+others = employees[~employees['dept_id'].isin(top3)]
+How it works. nlargest(3) on the department totals gives the top three ids, and ~isin() keeps
+employees from all other departments.
+75 Write a query to find the user who invited the most active users using
+multiple CTEs.
+PANDAS Copy
+active = users[users['is_active'] & users['invited_by'].notna()]
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 59/67
+cnt = active['invited_by'].value_counts()
+top_inviter = cnt[cnt == cnt.max()]
+How it works. The same three steps in Pandas: filter active invitees, count per inviter, then keep
+the inviter or inviters with the highest count.
+76 Write a query to swap the values of two columns in a table without using a
+temporary variable.
+PANDAS Copy
+df[['a', 'b']] = df[['b', 'a']].values
+How it works. Selecting the columns in reverse order and assigning .values (a plain array) swaps
+them. Using .values avoids column-name alignment, which would otherwise swap nothing.
+77 Update the salary of employees: increase by 10% if < 50k, 5% if >= 50k using a
+single UPDATE statement.
+PANDAS Copy
+employees['salary'] = np.where(employees['salary'] < 50000,
+                               employees['salary'] * 1.10,
+                               employees['salary'] * 1.05)
+How it works. np.where applies a condition to every row. Rows below 50,000 get the 10% rise
+and the rest get 5%.
+78 Write a query to find 'gaps' in a sequence of sequential IDs.
+PANDAS Copy
+s = seq['id'].sort_values().reset_index(drop=True)
+step = s.diff()
+gaps = pd.DataFrame({'gap_start': s.shift(1)[step > 1] + 1,
+                     'gap_end':   s[step > 1] - 1})
+How it works. diff() measures the jump between neighbouring ids. Where the jump is larger than
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 60/67
+1, the previous id plus 1 and the current id minus 1 mark the missing range.
+79 Identify 'islands' of consecutive dates where the stock price increased.
+PANDAS Copy
+s = stock_prices.sort_values('trade_date').reset_index(drop=True)
+s['up'] = s['close_price'].diff() > 0
+s['grp'] = (~s['up']).cumsum()
+islands = (s[s['up']]
+           .groupby('grp')['trade_date']
+           .agg(start_date='min', end_date='max', days_up='count')
+           .reset_index(drop=True))
+How it works. The running count of non-up days only changes at a down day, so all up days
+between two down days share the same group number. Each group is one island.
+80 Determine if two tables have the exact same data (row for row).
+PANDAS Copy
+a = table_a.sort_values(list(table_a.columns)).reset_index(drop=True)
+b = table_b[table_a.columns].sort_values(list(table_a.columns)).reset_index(drop=
+same = a.equals(b)
+How it works. Both tables are put in the same column order and sorted the same way, then
+equals() compares shape and every value.
+81 Write a query to randomly sample 10% of the rows in a large table.
+PANDAS Copy
+sample = df.sample(frac=0.10, random_state=42)
+How it works. sample(frac=0.10) picks 10% of the rows at random. random_state makes the
+choice repeatable.
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 61/67
+82 Find the exact center point (lat/long) of all customers' locations.
+PANDAS Copy
+center = customers[['lat', 'lon']].mean()
+How it works. mean() on the two columns returns the average latitude and longitude.
+83 Write a query to unpivot columns into rows.
+PANDAS Copy
+long = sales_wide.melt(id_vars='id',
+                       value_vars=['q1', 'q2', 'q3', 'q4'],
+                       var_name='quarter', value_name='amount')
+How it works. melt() turns the four quarter columns into rows, with the column name stored in
+quarter and the cell value in amount.
+84 Find the maximum value across 4 different columns for each row.
+PANDAS Copy
+df['max_value'] = df[['c1', 'c2', 'c3', 'c4']].max(axis=1)
+How it works. max(axis=1) takes the maximum across the four columns for each row instead of
+down a column.
+85 Write a query to calculate the weighted average of product ratings.
+PANDAS Copy
+r = ratings.assign(w=ratings['rating'] * ratings['votes']).groupby('product_id')
+weighted = r['w'].sum() / r['votes'].sum()
+How it works. The weighted ratings are summed per product and divided by the summed votes.
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 62/67
+86 Write an optimized query using EXISTS instead of IN for checking a
+large subquery.
+PANDAS Copy
+big = orders.loc[orders['amount'] > 1000, 'customer_id'].unique()
+customers_with_big_orders = customers[customers['customer_id'].isin(big)]
+How it works. isin() with a precomputed array of ids uses a fast hash lookup, which is the Pandas
+equivalent of a semi join.
+87 Demonstrate how to write a query that utilizes partition pruning on a
+date column.
+PANDAS Copy
+# needs pyarrow: store the data split into folders by year
+df['year'] = df['sale_date'].dt.year
+df.to_parquet('sales_parquet/', partition_cols=['year'])
+# reading with a filter only opens the year=2024 folder
+sales_2024 = pd.read_parquet('sales_parquet/', filters=[('year', '=', 2024)])
+How it works. Pandas has no partitions of its own, but a partitioned Parquet dataset works the
+same way: the filter on year means only that folder is read from disk.
+88 Rewrite a slow NOT IN subquery containing NULL values to ensure it
+executes correctly.
+PANDAS Copy
+clean = customers[~customers['customer_id'].isin(blocked['customer_id'].dropna())
+How it works. dropna() removes missing ids before the lookup so they cannot interfere, and
+~isin() keeps customers that are not blocked.
+ i i l f l i l
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 63/67
+89 Write a query using GROUPING SETS to get totals for multiple
+dimension combinations.
+PANDAS Copy
+parts = [
+    sales.groupby(['region', 'product'])['revenue'].sum().reset_index(),
+    sales.groupby('region')['revenue'].sum().reset_index(),
+    sales.groupby('product')['revenue'].sum().reset_index(),
+    pd.DataFrame({'revenue': [sales['revenue'].sum()]}),
+]
+result = pd.concat(parts, ignore_index=True)
+How it works. Each grouping is calculated separately and stacked with concat(). Columns that
+are not part of a grouping become NaN, like the NULLs in SQL.
+90 Demonstrate the use of the ROLLUP operator for hierarchical aggregations.
+PANDAS Copy
+sales['year'] = sales['sale_date'].dt.year
+sales['quarter'] = sales['sale_date'].dt.quarter
+levels = [['year', 'quarter'], ['year'], []]
+frames = [
+    sales.groupby(cols)['revenue'].sum().reset_index() if cols
+    else pd.DataFrame({'revenue': [sales['revenue'].sum()]})
+    for cols in levels
+]
+rollup = pd.concat(frames, ignore_index=True)
+How it works. The three levels (year and quarter, year only, nothing) are grouped one by one and
+stacked, which reproduces the ROLLUP result.
+91 Use the CUBE operator to generate all possible aggregation combinations for
+Region and Product.
+PANDAS Copy
+from itertools import combinations
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 64/67
+dims = ['region', 'product']
+frames = []
+for k in range(len(dims), -1, -1):
+    for cols in combinations(dims, k):
+        if cols:
+            frames.append(sales.groupby(list(cols))['revenue'].sum().reset_index(
+        else:
+            frames.append(pd.DataFrame({'revenue': [sales['revenue'].sum()]}))
+cube = pd.concat(frames, ignore_index=True)
+How it works. combinations() generates every subset of the dimension columns, each subset is
+grouped, and the results are stacked together.
+92 Write a query to find the intersection of two large datasets efficiently.
+PANDAS Copy
+common_ids = (table_a[['customer_id']].drop_duplicates()
+              .merge(table_b[['customer_id']].drop_duplicates(), on='customer_id
+How it works. Selecting only the key column and removing duplicates first keeps the data small.
+An inner merge on that key is a hash join, which is fast.
+93 Demonstrate how to avoid a Cartesian product (cross join) when joining
+multiple fact tables.
+PANDAS Copy
+s = sales.groupby('product_id', as_index=False)['revenue'].sum()
+r = returns.groupby('product_id', as_index=False)['returned_qty'].sum()
+result = (products
+          .merge(s, on='product_id', how='left', validate='one_to_one')
+          .merge(r, on='product_id', how='left', validate='one_to_one'))
+How it works. Each fact table is aggregated to one row per product before merging.
+validate='one_to_one' raises an error if a merge would ever create duplicate rows.
+94 Write a query to detect circular references in an employee-manager hierarchy.
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 65/67
+PANDAS Copy
+mgr = employees.set_index('emp_id')['manager_id'].to_dict()
+def in_cycle(start):
+    seen, cur = set(), start
+    while cur in mgr and pd.notna(mgr[cur]):
+        cur = mgr[cur]
+        if cur == start:
+            return True
+        if cur in seen:
+            return False
+        seen.add(cur)
+    return False
+circular = employees[employees['emp_id'].map(in_cycle)]
+How it works. For each employee the code follows manager links one step at a time. Reaching
+the starting employee again means a cycle. A seen set stops it if the chain falls into a loop that
+does not include the start.
+95 Calculate the Jaccard similarity index between the purchase histories of
+two users.
+PANDAS Copy
+a = set(purchases.loc[purchases['user_id'] == 1, 'product_id'])
+b = set(purchases.loc[purchases['user_id'] == 2, 'product_id'])
+jaccard = len(a & b) / len(a | b) if (a | b) else 0.0
+How it works. Python sets make this direct: a & b is the overlap, a | b is the union, and the ratio of
+their sizes is the Jaccard index.
+Questions adapted from the Ultimate SQL Question Bank (1–100) shared by codemanishh. Items 96–100 were
+not in the screenshots.
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 66/67
+08/11/2026, 01:25 SQL Practical Question Bank
+https://claude.ai/chat/66dea912-378d-4629-91de-d770d85915ad?artifact=c618f2f4-468b-416f-9a83-5d015a18c2df 67/67
