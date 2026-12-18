@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryState } from 'nuqs'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { OptionSelect } from '@/components/ui/option-select'
 import type { Database } from 'sql.js'
 import { buildCurriculum } from '../data/curriculum'
 import { seedSchemaSql } from '../data/seedSchema'
@@ -376,17 +379,19 @@ export function LessonPractice({
           onLogout={onLogout}
         />
         <div className="dl-main">
-          <div className="warn-banner" role="status">
-            This lesson is on the Premium track. Unlock Premium to continue, or pick an Easy lesson.
-          </div>
+          <Alert>
+            <AlertDescription>
+              This lesson is on the Premium track. Unlock Premium to continue, or pick an Easy lesson.
+            </AlertDescription>
+          </Alert>
           <div className="lesson-nav-btns">
-            <button type="button" className="dl-ghost" onClick={onBack}>
+            <Button type="button" variant="outline" onClick={onBack}>
               Back to lessons
-            </button>
+            </Button>
             {onPremium ? (
-              <button type="button" className="dl-cta" onClick={onPremium}>
+              <Button type="button" onClick={onPremium}>
                 Unlock Premium
-              </button>
+              </Button>
             ) : null}
           </div>
         </div>
@@ -407,36 +412,40 @@ export function LessonPractice({
         onLogout={onLogout}
       />
       <div className="lesson-subbar">
-        <button type="button" className="dl-ghost" onClick={onBack}>
+        <Button type="button" variant="outline" onClick={onBack}>
           ← All lessons
-        </button>
+        </Button>
         <div className="dl-lesson-pill">
           Lesson {lesson.lessonCode} · {question.difficulty}
         </div>
         <div className="lesson-subbar-controls">
           <label className="dialect-picker">
             <span>Language</span>
-            <select
+            <OptionSelect
               value={language}
-              aria-label="Practice language"
-              onChange={(e) => void setLanguage(e.target.value as SolveLanguage)}
-            >
-              <option value="sql">SQL</option>
-              <option value="pandas">Pandas</option>
-              <option value="pyspark">PySpark</option>
-            </select>
+              ariaLabel="Practice language"
+              className="w-fit"
+              onValueChange={(value) => void setLanguage(value as SolveLanguage)}
+              options={[
+                { value: 'sql', label: 'SQL' },
+                { value: 'pandas', label: 'Pandas' },
+                { value: 'pyspark', label: 'PySpark' },
+              ]}
+            />
           </label>
           {language === 'sql' ? (
             <label className="dialect-picker">
               <span>SQL style</span>
-              <select
+              <OptionSelect
                 value={dialect}
-                aria-label="SQL style"
-                onChange={(e) => handleDialectChange(e.target.value as SqlDialect)}
-              >
-                <option value="postgresql">{dialectLabels.postgresql}</option>
-                <option value="mysql">{dialectLabels.mysql}</option>
-              </select>
+                ariaLabel="SQL style"
+                className="w-fit"
+                onValueChange={(value) => handleDialectChange(value as SqlDialect)}
+                options={[
+                  { value: 'postgresql', label: dialectLabels.postgresql },
+                  { value: 'mysql', label: dialectLabels.mysql },
+                ]}
+              />
             </label>
           ) : null}
         </div>
@@ -485,55 +494,55 @@ export function LessonPractice({
           </section>
 
           <div className="lesson-nav-btns">
-            <button
+            <Button
               type="button"
-              className="dl-ghost"
+              variant="outline"
               disabled={!prev}
               onClick={() => prev && onChangeQuestion(prev.question.id)}
             >
               ← Prev
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="dl-cta small"
+              size="sm"
               disabled={!jumpTarget}
               onClick={() => jumpTarget && onChangeQuestion(jumpTarget.question.id)}
             >
               {jumpTarget && jumpTarget !== next ? 'Next unsolved →' : 'Next →'}
-            </button>
+            </Button>
           </div>
         </aside>
 
         <main className="lesson-main">
           {language === 'pandas' ? (
-            <div className="success-banner" role="status">
-              {PANDAS_HINT}
-            </div>
+            <Alert>
+              <AlertDescription>{PANDAS_HINT}</AlertDescription>
+            </Alert>
           ) : null}
           {language === 'pyspark' ? (
-            <div className="success-banner" role="status">
-              {PYSPARK_HINT}
-            </div>
+            <Alert>
+              <AlertDescription>{PYSPARK_HINT}</AlertDescription>
+            </Alert>
           ) : null}
 
           <div className="editor-toolbar">
-            <button type="button" className="ghost-btn" onClick={() => setShowSolution((v) => !v)}>
+            <Button type="button" variant="outline" onClick={() => setShowSolution((v) => !v)}>
               {showSolution ? 'Hide solution' : 'Show solution'}
-            </button>
+            </Button>
             {solved ? (
-              <button
+              <Button
                 type="button"
-                className="ghost-btn"
+                variant="outline"
                 onClick={() =>
                   void markUnsolved(session.id, question.id).then(applyProgress)
                 }
               >
                 Mark unsolved
-              </button>
+              </Button>
             ) : (
-              <button
+              <Button
                 type="button"
-                className="ghost-btn"
+                variant="outline"
                 disabled={!canMarkSolved}
                 title={
                   canMarkSolved
@@ -545,17 +554,16 @@ export function LessonPractice({
                 }
               >
                 Mark solved
-              </button>
+              </Button>
             )}
-            <button
+            <Button
               type="button"
-              className="primary-btn"
               onClick={() => void run()}
               disabled={busy || loading}
               aria-keyshortcuts="Meta+Enter Control+Enter"
             >
               {busy ? 'Running…' : `Run ${shortcut}`}
-            </button>
+            </Button>
           </div>
 
           <textarea

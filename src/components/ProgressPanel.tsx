@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Button } from '@/components/ui/button'
 import type { BankQuestion } from '../types'
 import type { ProgressMap } from '../lib/progress'
 import { summarizeProgress } from '../lib/progress'
@@ -49,9 +50,9 @@ export function ProgressPanel({ questions, progress, onOpenQuestion }: ProgressP
           <h3>
             Q{nextUp.number}. {nextUp.title}
           </h3>
-          <button type="button" className="dl-cta small" onClick={() => onOpenQuestion(nextUp.id)}>
+          <Button type="button" size="sm" onClick={() => onOpenQuestion(nextUp.id)}>
             Continue this question
-          </button>
+          </Button>
         </div>
       ) : null}
 
@@ -64,12 +65,12 @@ export function ProgressPanel({ questions, progress, onOpenQuestion }: ProgressP
             ) : (
               solved.map((q) => (
                 <li key={q.id}>
-                  <button type="button" onClick={() => onOpenQuestion(q.id)}>
+                  <Button type="button" variant="ghost" className="h-auto w-full justify-start" onClick={() => onOpenQuestion(q.id)}>
                     <span className="tag solved">Solved</span>
                     <span>
                       Q{q.number}. {q.title}
                     </span>
-                  </button>
+                  </Button>
                 </li>
               ))
             )}
@@ -83,26 +84,26 @@ export function ProgressPanel({ questions, progress, onOpenQuestion }: ProgressP
             ) : (
               unsolvedShown.map((q) => (
                 <li key={q.id}>
-                  <button type="button" onClick={() => onOpenQuestion(q.id)}>
+                  <Button type="button" variant="ghost" className="h-auto w-full justify-start" onClick={() => onOpenQuestion(q.id)}>
                     <span className="tag open">Open</span>
                     <span>
                       Q{q.number}. {q.title}
                     </span>
-                  </button>
+                  </Button>
                 </li>
               ))
             )}
           </ul>
           {unsolved.length > UNSOLVED_PREVIEW ? (
-            <button
+            <Button
               type="button"
-              className="ghost-btn"
+              variant="outline"
               onClick={() => setShowAllUnsolved((v) => !v)}
             >
               {showAllUnsolved
                 ? 'Show fewer'
                 : `Show remaining ${unsolved.length - UNSOLVED_PREVIEW}`}
-            </button>
+            </Button>
           ) : null}
         </div>
       </div>

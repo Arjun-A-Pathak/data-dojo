@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useQueryStates } from 'nuqs'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { OptionSelect } from '@/components/ui/option-select'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Textarea } from '@/components/ui/textarea'
 import {
   resolveStoreMode,
   summarizeQuestions,
@@ -494,42 +500,49 @@ export function AdminPanel({
           <span className={`admin-store-pill ${mode === 'cloud' ? 'cloud' : 'local'}`}>
             Store: {mode === 'cloud' ? 'Supabase DB' : 'This browser (local)'}
           </span>
-          <button type="button" className="ghost-btn" onClick={onRefresh} disabled={loading || busy}>
+          <Button type="button" variant="outline" onClick={onRefresh} disabled={loading || busy}>
             Refresh
-          </button>
+          </Button>
         </div>
       </header>
 
       {!isSupabaseConfigured() ? (
-        <div className="warn-banner">
-          Supabase env vars are not set yet. Questions and datasets save locally until cloud is
-          configured. Run migrations <code>004_question_datasets.sql</code> and{' '}
-          <code>005_related_tables.sql</code> when you move to cloud.
-        </div>
+        <Alert>
+          <AlertDescription>
+            Supabase env vars are not set yet. Questions and datasets save locally until cloud is
+            configured. Run migrations <code>004_question_datasets.sql</code> and{' '}
+            <code>005_related_tables.sql</code> when you move to cloud.
+          </AlertDescription>
+        </Alert>
       ) : null}
 
-      <nav className="admin-tabs" aria-label="Admin sections">
-        {(
-          [
-            ['overview', 'Overview'],
-            ['problems', `Problems (${customQuestions.length})`],
-            ['add', editingId ? 'Edit question' : 'Add question'],
-            ['dataset', 'Assign dataset'],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            className={tab === id ? 'active' : ''}
-            onClick={() => setTab(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
+      <Tabs value={tab} onValueChange={(value) => setTab(value as typeof tab)}>
+        <TabsList className="h-auto w-full flex-wrap justify-start">
+          {(
+            [
+              ['overview', 'Overview'],
+              ['problems', `Problems (${customQuestions.length})`],
+              ['add', editingId ? 'Edit question' : 'Add question'],
+              ['dataset', 'Assign dataset'],
+            ] as const
+          ).map(([id, label]) => (
+            <TabsTrigger key={id} value={id}>
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
 
-      {error ? <div className="error-banner">{error}</div> : null}
-      {ok ? <div className="success-banner">{ok}</div> : null}
+      {error ? (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      ) : null}
+      {ok ? (
+        <Alert>
+          <AlertDescription>{ok}</AlertDescription>
+        </Alert>
+      ) : null}
       {loading ? <p className="muted">Loading…</p> : null}
 
       {tab === 'overview' ? (
@@ -576,20 +589,20 @@ export function AdminPanel({
             <div>
               <h3>Quick actions</h3>
               <div className="admin-quick-actions">
-                <button type="button" className="primary-btn" onClick={() => setTab('add')}>
+                <Button type="button" onClick={() => setTab('add')}>
                   Add question
-                </button>
-                <button type="button" className="ghost-btn" onClick={() => setTab('dataset')}>
+                </Button>
+                <Button type="button" variant="outline" onClick={() => setTab('dataset')}>
                   Add dataset (CSV)
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
-                  className="ghost-btn"
+                  variant="outline"
                   disabled={busy || loading}
                   onClick={() => void restoreFromSeedFile()}
                 >
                   Restore seed JSON to DB
-                </button>
+                </Button>
               </div>
             </div>
           </div>
@@ -604,20 +617,15 @@ export function AdminPanel({
                 {unsavedTableCount} question{unsavedTableCount === 1 ? '' : 's'} already use shared
                 tables in their solution SQL, but nothing is saved in Data yet.
               </p>
-              <button
-                type="button"
-                className="primary-btn"
-                disabled={busy}
-                onClick={() => void saveDetectedTables()}
-              >
+              <Button type="button" disabled={busy} onClick={() => void saveDetectedTables()}>
                 Save detected tables
-              </button>
+              </Button>
             </div>
           ) : null}
           <div className="admin-toolbar">
             <label className="admin-search-label">
               <span className="sr-only">Search problems</span>
-              <input
+              <Input
                 type="search"
                 placeholder="Search id, title, topic, tags…"
                 value={query}
@@ -626,21 +634,23 @@ export function AdminPanel({
                 }}
               />
             </label>
-            <select
+            <OptionSelect
               value={diffFilter}
-              onChange={(e) => {
+              ariaLabel="Filter by difficulty"
+              className="w-fit"
+              onValueChange={(value) => {
                 void setAdminUrl({
-                  difficulty: e.target.value as typeof diffFilter,
+                  difficulty: value as typeof diffFilter,
                   page: 1,
                 })
               }}
-              aria-label="Filter by difficulty"
-            >
-              <option value="All">All difficulties</option>
-              <option>Beginner</option>
-              <option>Intermediate</option>
-              <option>Advanced</option>
-            </select>
+              options={[
+                { value: 'All', label: 'All difficulties' },
+                { value: 'Beginner', label: 'Beginner' },
+                { value: 'Intermediate', label: 'Intermediate' },
+                { value: 'Advanced', label: 'Advanced' },
+              ]}
+            />
           </div>
 
           {filtered.length === 0 ? (
@@ -704,24 +714,26 @@ export function AdminPanel({
                         </td>
                         <td>
                           <div className="admin-row-actions">
-                            <button
+                            <Button
                               type="button"
-                              className={needsTables ? 'primary-btn' : 'ghost-btn'}
+                              variant={needsTables ? 'default' : 'outline'}
+                              size="sm"
                               onClick={() => openDatasetFor(q.id)}
                             >
                               {needsTables ? 'Assign tables' : 'Tables'}
-                            </button>
-                            <button type="button" className="ghost-btn" onClick={() => startEdit(q)}>
+                            </Button>
+                            <Button type="button" variant="outline" size="sm" onClick={() => startEdit(q)}>
                               Edit
-                            </button>
-                            <button
+                            </Button>
+                            <Button
                               type="button"
-                              className="ghost-btn danger"
+                              variant="destructive"
+                              size="sm"
                               disabled={busy}
                               onClick={() => void handleDelete(q.id)}
                             >
                               Delete
-                            </button>
+                            </Button>
                           </div>
                         </td>
                       </tr>
@@ -737,52 +749,51 @@ export function AdminPanel({
                 </p>
                 <label className="admin-page-size">
                   <span>Rows</span>
-                  <select
-                    value={pageSize}
-                    aria-label="Rows per page"
-                    onChange={(e) => {
+                  <OptionSelect
+                    value={String(pageSize)}
+                    ariaLabel="Rows per page"
+                    className="w-fit"
+                    onValueChange={(value) => {
                       void setAdminUrl({
-                        size: Number(e.target.value),
+                        size: Number(value),
                         page: 1,
                       })
                     }}
-                  >
-                    {PAGE_SIZES.map((n) => (
-                      <option key={n} value={n}>
-                        {n} per page
-                      </option>
-                    ))}
-                  </select>
+                    options={PAGE_SIZES.map((n) => ({ value: String(n), label: `${n} per page` }))}
+                  />
                 </label>
               </div>
               <div className="admin-pager-btns">
-                <button
+                <Button
                   type="button"
-                  className="ghost-btn"
+                  variant="outline"
+                  size="sm"
                   disabled={currentPage <= 1}
                   onClick={() => void setAdminUrl({ page: currentPage - 1 })}
                 >
                   Previous
-                </button>
+                </Button>
                 {Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => (
-                  <button
+                  <Button
                     key={n}
                     type="button"
-                    className={n === currentPage ? 'primary-btn' : 'ghost-btn'}
+                    variant={n === currentPage ? 'default' : 'outline'}
+                    size="icon-sm"
                     aria-current={n === currentPage ? 'page' : undefined}
                     onClick={() => void setAdminUrl({ page: n })}
                   >
                     {n}
-                  </button>
+                  </Button>
                 ))}
-                <button
+                <Button
                   type="button"
-                  className="ghost-btn"
+                  variant="outline"
+                  size="sm"
                   disabled={currentPage >= pageCount}
                   onClick={() => void setAdminUrl({ page: currentPage + 1 })}
                 >
                   Next
-                </button>
+                </Button>
               </div>
             </nav>
             </>
@@ -794,25 +805,25 @@ export function AdminPanel({
         <form className="admin-form" onSubmit={(e) => void handleSubmit(e)}>
           <p className="muted">
             Step 1 of 2 — publish the problem text and solution. Attach CSV tables on the{' '}
-            <button type="button" className="linkish" onClick={() => setTab('dataset')}>
+            <Button type="button" variant="link" className="h-auto px-0" onClick={() => setTab('dataset')}>
               Add dataset
-            </button>{' '}
+            </Button>{' '}
             tab.
           </p>
 
           {editingId ? (
             <div className="admin-edit-banner">
               Editing <code>{editingId}</code>
-              <button type="button" className="ghost-btn" onClick={() => resetForm()}>
+              <Button type="button" variant="outline" size="sm" onClick={() => resetForm()}>
                 Cancel edit
-              </button>
+              </Button>
             </div>
           ) : null}
 
           <div className="admin-grid">
             <label>
               Number
-              <input
+              <Input
                 type="number"
                 min={1}
                 value={form.number}
@@ -822,25 +833,26 @@ export function AdminPanel({
             </label>
             <label>
               Difficulty
-              <select
+              <OptionSelect
                 value={form.difficulty}
-                onChange={(e) =>
+                onValueChange={(value) =>
                   setForm({
                     ...form,
-                    difficulty: e.target.value as BankQuestion['difficulty'],
+                    difficulty: value as BankQuestion['difficulty'],
                   })
                 }
-              >
-                <option>Beginner</option>
-                <option>Intermediate</option>
-                <option>Advanced</option>
-              </select>
+                options={[
+                  { value: 'Beginner', label: 'Beginner' },
+                  { value: 'Intermediate', label: 'Intermediate' },
+                  { value: 'Advanced', label: 'Advanced' },
+                ]}
+              />
             </label>
           </div>
 
           <label>
             Title
-            <input
+            <Input
               value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
               required
@@ -849,7 +861,7 @@ export function AdminPanel({
 
           <label>
             Prompt
-            <textarea
+            <Textarea
               value={form.prompt}
               onChange={(e) => setForm({ ...form, prompt: e.target.value })}
               rows={3}
@@ -859,14 +871,14 @@ export function AdminPanel({
           <div className="admin-grid">
             <label>
               Topic
-              <input
+              <Input
                 value={form.topic}
                 onChange={(e) => setForm({ ...form, topic: e.target.value })}
               />
             </label>
             <label>
               Tags (comma separated)
-              <input
+              <Input
                 value={form.tags}
                 onChange={(e) => setForm({ ...form, tags: e.target.value })}
               />
@@ -896,7 +908,7 @@ export function AdminPanel({
 
           <label>
             Explanation
-            <textarea
+            <Textarea
               value={form.explanation}
               onChange={(e) => setForm({ ...form, explanation: e.target.value })}
               rows={3}
@@ -906,23 +918,23 @@ export function AdminPanel({
           <div className="admin-grid">
             <label>
               Input note
-              <input
+              <Input
                 value={form.inputNote}
                 onChange={(e) => setForm({ ...form, inputNote: e.target.value })}
               />
             </label>
             <label>
               Expected output note
-              <input
+              <Input
                 value={form.expectedOutputNote}
                 onChange={(e) => setForm({ ...form, expectedOutputNote: e.target.value })}
               />
             </label>
           </div>
 
-          <button type="submit" className="primary-btn" disabled={busy}>
+          <Button type="submit" disabled={busy}>
             {editingId ? 'Save question' : 'Publish question → then add dataset'}
-          </button>
+          </Button>
         </form>
       ) : null}
 
@@ -934,27 +946,27 @@ export function AdminPanel({
           </p>
 
           {customQuestions.length === 0 ? (
-            <div className="warn-banner">
-              No questions yet.{' '}
-              <button type="button" className="linkish" onClick={() => setTab('add')}>
-                Add a question
-              </button>{' '}
-              first, then come back here.
-            </div>
+            <Alert>
+              <AlertDescription>
+                No questions yet.{' '}
+                <Button type="button" variant="link" className="h-auto px-0" onClick={() => setTab('add')}>
+                  Add a question
+                </Button>{' '}
+                first, then come back here.
+              </AlertDescription>
+            </Alert>
           ) : (
             <>
               <label>
                 Question
-                <select
+                <OptionSelect
                   value={datasetQuestionId}
-                  onChange={(e) => setDatasetQuestionId(e.target.value)}
-                >
-                  {customQuestions.map((q) => (
-                    <option key={q.id} value={q.id}>
-                      Q{q.number}. {q.title}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={setDatasetQuestionId}
+                  options={customQuestions.map((q) => ({
+                    value: q.id,
+                    label: `Q${q.number}. ${q.title}`,
+                  }))}
+                />
               </label>
 
               <section className="admin-dataset-block">
@@ -966,25 +978,25 @@ export function AdminPanel({
                   {KNOWN_TABLES.map((name) => {
                     const active = systemTables.includes(name)
                     return (
-                      <button
+                      <Button
                         key={name}
                         type="button"
-                        className={`admin-chip-toggle ${active ? 'active' : ''}`}
+                        size="sm"
+                        variant={active ? 'default' : 'outline'}
                         onClick={() => toggleSystemTable(name)}
                       >
                         {name}
-                      </button>
+                      </Button>
                     )
                   })}
                 </div>
-                <button
+                <Button
                   type="button"
-                  className="primary-btn"
                   disabled={busy || !selectedQuestion}
                   onClick={() => void saveSystemTables()}
                 >
                   Save system table assignment
-                </button>
+                </Button>
               </section>
 
               <section className="admin-dataset-block">
@@ -998,24 +1010,24 @@ export function AdminPanel({
                   <div className="admin-grid">
                     <label>
                       Existing table
-                      <select value={reuseKey} onChange={(e) => setReuseKey(e.target.value)}>
-                        <option value="">Select…</option>
-                        {reusableOptions.map((opt) => (
-                          <option key={opt.key} value={opt.key}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
+                      <OptionSelect
+                        value={reuseKey}
+                        placeholder="Select…"
+                        onValueChange={setReuseKey}
+                        options={reusableOptions.map((opt) => ({
+                          value: opt.key,
+                          label: opt.label,
+                        }))}
+                      />
                     </label>
                     <div className="admin-inline-action">
-                      <button
+                      <Button
                         type="button"
-                        className="primary-btn"
                         disabled={busy || !reuseKey}
                         onClick={() => void reuseExistingDataset()}
                       >
                         Assign to this question
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 )}
@@ -1027,7 +1039,7 @@ export function AdminPanel({
                 <div className="admin-grid">
                   <label>
                     Table name
-                    <input
+                    <Input
                       value={tableName}
                       onChange={(e) => setTableName(sanitizeTableName(e.target.value))}
                       placeholder="employees"
@@ -1037,28 +1049,30 @@ export function AdminPanel({
                 </div>
 
                 <div className="admin-import-actions">
-                  <label className="primary-btn admin-file-btn">
-                    Upload CSV
-                    <input
-                      type="file"
-                      accept=".csv,text/csv"
-                      hidden
-                      onChange={(e) => {
-                        const file = e.target.files?.[0]
-                        if (file) void handleCsvFile(file)
-                        e.target.value = ''
-                      }}
-                    />
-                  </label>
-                  <button
+                  <Button type="button" asChild>
+                    <label>
+                      Upload CSV
+                      <input
+                        type="file"
+                        accept=".csv,text/csv"
+                        hidden
+                        onChange={(e) => {
+                          const file = e.target.files?.[0]
+                          if (file) void handleCsvFile(file)
+                          e.target.value = ''
+                        }}
+                      />
+                    </label>
+                  </Button>
+                  <Button
                     type="button"
-                    className="ghost-btn"
+                    variant="outline"
                     onClick={() =>
                       downloadText('datadojo-dataset-template.csv', SAMPLE_DATA_CSV, 'text/csv')
                     }
                   >
                     Download sample CSV
-                  </button>
+                  </Button>
                 </div>
 
                 {csvFileName ? (
@@ -1098,14 +1112,9 @@ export function AdminPanel({
                     {csvPreview.rows.length > 8 ? (
                       <p className="muted">Showing first 8 of {csvPreview.rows.length} rows.</p>
                     ) : null}
-                    <button
-                      type="button"
-                      className="primary-btn"
-                      disabled={busy}
-                      onClick={() => void saveDataset()}
-                    >
+                    <Button type="button" disabled={busy} onClick={() => void saveDataset()}>
                       Save new table to question
-                    </button>
+                    </Button>
                   </>
                 ) : null}
               </section>
@@ -1126,14 +1135,15 @@ export function AdminPanel({
                           <code>{ds.tableName}</code> · {ds.columns.length} cols · {ds.rows.length}{' '}
                           rows
                         </span>
-                        <button
+                        <Button
                           type="button"
-                          className="ghost-btn danger"
+                          variant="destructive"
+                          size="sm"
                           disabled={busy}
                           onClick={() => void removeDataset(ds)}
                         >
                           Delete
-                        </button>
+                        </Button>
                       </li>
                     ))}
                   </ul>

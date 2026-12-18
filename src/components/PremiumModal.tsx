@@ -1,3 +1,13 @@
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+
 interface PremiumModalProps {
   open: boolean
   onClose: () => void
@@ -5,37 +15,35 @@ interface PremiumModalProps {
 }
 
 export function PremiumModal({ open, onClose, onActivate }: PremiumModalProps) {
-  if (!open) return null
-
   return (
-    <div className="dd-modal-backdrop" role="presentation" onClick={onClose}>
-      <div
-        className="dd-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="premium-title"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 id="premium-title">Unlock DataDojo Premium</h2>
-        <p>
-          Free plan includes all <strong>Basic SQL</strong> lessons. Premium unlocks
-          Intermediate + Advanced questions, full solutions, and multi-language practice.
-        </p>
-        <ul>
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Unlock DataDojo Premium</DialogTitle>
+          <DialogDescription>
+            Free plan includes all Basic SQL lessons. Premium unlocks Intermediate + Advanced
+            questions, full solutions, and multi-language practice.
+          </DialogDescription>
+        </DialogHeader>
+        <ul className="grid gap-1.5 pl-4 text-sm">
           <li>All Intermediate & Advanced lessons</li>
           <li>SQL · Pandas · PySpark editors</li>
           <li>Expected output checks & progress tracking</li>
         </ul>
-        <div className="dd-modal-actions">
-          <button type="button" className="dl-ghost" onClick={onClose}>
+        <DialogFooter className="border-0 bg-transparent sm:justify-end">
+          <Button type="button" variant="outline" onClick={onClose}>
             Keep free plan
-          </button>
-          <button type="button" className="dd-premium-btn" onClick={onActivate}>
+          </Button>
+          <Button
+            type="button"
+            className="bg-[#e11d48] text-white hover:bg-[#be123c]"
+            onClick={onActivate}
+          >
             Activate Premium
-          </button>
-        </div>
-        <p className="dd-modal-note">Demo unlock — no payment in this prototype.</p>
-      </div>
-    </div>
+          </Button>
+        </DialogFooter>
+        <p className="text-xs text-muted-foreground">Demo unlock — no payment in this prototype.</p>
+      </DialogContent>
+    </Dialog>
   )
 }

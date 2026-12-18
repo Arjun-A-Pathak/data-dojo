@@ -1,3 +1,5 @@
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { userInitials } from '../lib/premium'
 import type { SessionUser } from '../types'
 
@@ -26,9 +28,9 @@ export function SiteHeader({
     <header className="dd-topnav">
       <div className="dd-topnav-inner">
         <div className="dd-topnav-left">
-          <button type="button" className="dd-brand" onClick={onLearn}>
+          <Button type="button" variant="ghost" className="dd-brand h-auto px-1" onClick={onLearn}>
             <span className="dd-mark" aria-hidden="true">
-              <svg viewBox="0 0 32 32" width="28" height="28">
+              <svg className="size-7" viewBox="0 0 32 32" width="28" height="28">
                 <circle cx="16" cy="16" r="16" fill="#e11d48" />
                 <path
                   d="M10 13.5c0-1.2.9-2 2-2s2 .8 2 2-.9 2-2 2-2-.8-2-2zm8 0c0-1.2.9-2 2-2s2 .8 2 2-.9 2-2 2-2-.8-2-2zM11.5 20c1.2 1.4 2.7 2.2 4.5 2.2s3.3-.8 4.5-2.2"
@@ -42,38 +44,41 @@ export function SiteHeader({
               </svg>
             </span>
             <span className="dd-brand-name">DataDojo</span>
-          </button>
+          </Button>
 
           <nav className="dd-links" aria-label="Main">
             {onLearn ? (
-              <button
+              <Button
                 type="button"
-                className={active === 'learn' ? 'active' : ''}
+                variant="ghost"
+                className={active === 'learn' ? 'bg-muted' : ''}
                 aria-current={active === 'learn' ? 'page' : undefined}
                 onClick={onLearn}
               >
                 Lessons
-              </button>
+              </Button>
             ) : null}
             {onProgress ? (
-              <button
+              <Button
                 type="button"
-                className={active === 'progress' ? 'active' : ''}
+                variant="ghost"
+                className={active === 'progress' ? 'bg-muted' : ''}
                 aria-current={active === 'progress' ? 'page' : undefined}
                 onClick={onProgress}
               >
                 Progress
-              </button>
+              </Button>
             ) : null}
             {session.isAdmin && onAdmin ? (
-              <button
+              <Button
                 type="button"
-                className={active === 'admin' ? 'active' : ''}
+                variant="ghost"
+                className={active === 'admin' ? 'bg-muted' : ''}
                 aria-current={active === 'admin' ? 'page' : undefined}
                 onClick={onAdmin}
               >
                 Admin
-              </button>
+              </Button>
             ) : null}
           </nav>
         </div>
@@ -85,16 +90,20 @@ export function SiteHeader({
           </div>
 
           {isPremium ? (
-            <span className="dd-premium-badge">Premium</span>
+            <Badge className="h-auto bg-[#ffe4e8] px-3 py-1.5 text-[#be123c]">Premium</Badge>
           ) : (
-            <button type="button" className="dd-premium-btn" onClick={onPremium}>
+            <Button
+              type="button"
+              className="bg-[#e11d48] text-white hover:bg-[#be123c]"
+              onClick={onPremium}
+            >
               Unlock Premium
-            </button>
+            </Button>
           )}
 
-          <button type="button" className="dd-logout" onClick={onLogout}>
+          <Button type="button" variant="ghost" onClick={onLogout}>
             Log out
-          </button>
+          </Button>
         </div>
       </div>
     </header>

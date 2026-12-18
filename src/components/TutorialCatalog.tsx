@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQueryState } from 'nuqs'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { OptionSelect } from '@/components/ui/option-select'
 import { buildCurriculum, type TrackLevel } from '../data/curriculum'
 import { activatePremium, isLessonPremium } from '../lib/premium'
 import type { ProgressMap } from '../lib/progress'
@@ -135,16 +138,16 @@ export function TutorialCatalog({
           aggregation the engine actually performs.
         </p>
         <div className="dl-hero-actions">
-          <button
+          <Button
             type="button"
-            className="dl-cta"
+            size="lg"
             onClick={() => {
               if (!nextLesson) return
               tryOpenQuestion(nextLesson.question.id, nextLesson.level)
             }}
           >
             {continueLabel}
-          </button>
+          </Button>
         </div>
         <p className="dl-progress-line">
           {summary.solved}/{summary.total} solved
@@ -163,7 +166,7 @@ export function TutorialCatalog({
           <div className="dl-toolbar-controls">
             <label className="dl-search-label">
               <span className="sr-only">Search lessons</span>
-              <input
+              <Input
                 className="dl-search"
                 type="search"
                 value={search}
@@ -173,15 +176,16 @@ export function TutorialCatalog({
             </label>
             <div className="dl-filter-row" role="group" aria-label="Difficulty filter">
               {FILTERS.map((f) => (
-                <button
+                <Button
                   key={f.id}
                   type="button"
-                  className={`dl-filter-chip ${filter === f.id ? 'active' : ''}`}
+                  variant={filter === f.id ? 'default' : 'outline'}
+                  size="sm"
                   onClick={() => setFilter(f.id)}
                 >
                   {f.label}
                   <span className="dl-filter-count">{counts[f.id]}</span>
-                </button>
+                </Button>
               ))}
             </div>
           </div>
@@ -201,10 +205,11 @@ export function TutorialCatalog({
                     ? 'Intermediate'
                     : 'Hard'
               return (
-                <button
+                <Button
                   key={lesson.question.id}
                   type="button"
-                  className={`dl-lesson ${solved ? 'solved' : ''} ${lessonLocked ? 'locked' : ''}`}
+                  variant="outline"
+                  className={`dl-lesson h-auto w-full flex-col items-start justify-start gap-2 whitespace-normal px-4 py-3 text-left font-normal ${solved ? 'solved' : ''} ${lessonLocked ? 'locked' : ''}`}
                   onClick={() => tryOpenQuestion(lesson.question.id, lesson.level)}
                 >
                   <div className="dl-lesson-meta">
@@ -219,7 +224,7 @@ export function TutorialCatalog({
                   <span className="dl-start">
                     {lessonLocked ? 'Unlock with Premium' : solved ? 'Review' : 'Start'}
                   </span>
-                </button>
+                </Button>
               )
             })}
           </div>
@@ -229,50 +234,49 @@ export function TutorialCatalog({
           <nav className="dl-pagination" aria-label="Lesson pages">
             <label className="dl-page-size">
               <span>Rows</span>
-              <select
-                value={pageSize}
-                aria-label="Lessons per page"
-                onChange={(e) => {
-                  void setSize(Number(e.target.value))
+              <OptionSelect
+                value={String(pageSize)}
+                ariaLabel="Lessons per page"
+                className="w-fit"
+                onValueChange={(value) => {
+                  void setSize(Number(value))
                   setPage(1)
                 }}
-              >
-                {PAGE_SIZES.map((n) => (
-                  <option key={n} value={n}>
-                    {n} per page
-                  </option>
-                ))}
-              </select>
+                options={PAGE_SIZES.map((n) => ({ value: String(n), label: `${n} per page` }))}
+              />
             </label>
-            <button
+            <Button
               type="button"
-              className="dl-page-btn"
+              variant="outline"
+              size="sm"
               disabled={safePage <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
             >
               Previous
-            </button>
+            </Button>
             <div className="dl-page-numbers">
               {Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => (
-                <button
+                <Button
                   key={n}
                   type="button"
-                  className={`dl-page-num ${n === safePage ? 'active' : ''}`}
+                  variant={n === safePage ? 'default' : 'ghost'}
+                  size="icon-sm"
                   onClick={() => setPage(n)}
                   aria-current={n === safePage ? 'page' : undefined}
                 >
                   {n}
-                </button>
+                </Button>
               ))}
             </div>
-            <button
+            <Button
               type="button"
-              className="dl-page-btn"
+              variant="outline"
+              size="sm"
               disabled={safePage >= pageCount}
               onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
             >
               Next
-            </button>
+            </Button>
           </nav>
         ) : null}
       </main>
