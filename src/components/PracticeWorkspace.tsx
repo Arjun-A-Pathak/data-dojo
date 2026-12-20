@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { OptionSelect } from '@/components/ui/option-select'
 import type { Database } from 'sql.js'
 import { seedSchemaSql } from '../data/seedSchema'
 import { mergeQuestions } from '../data/questionBank'
@@ -320,20 +323,22 @@ export function PracticeWorkspace({ session, onLogout }: PracticeWorkspaceProps)
           <div className="topbar-actions">
             <label className="dialect-picker">
               <span>SQL style</span>
-              <select
+              <OptionSelect
                 value={dialect}
-                onChange={(e) => handleDialectChange(e.target.value as SqlDialect)}
-                aria-label="SQL dialect"
-              >
-                <option value="postgresql">{dialectLabels.postgresql}</option>
-                <option value="mysql">{dialectLabels.mysql}</option>
-              </select>
+                ariaLabel="SQL dialect"
+                className="w-fit"
+                onValueChange={(value) => handleDialectChange(value as SqlDialect)}
+                options={[
+                  { value: 'postgresql', label: dialectLabels.postgresql },
+                  { value: 'mysql', label: dialectLabels.mysql },
+                ]}
+              />
             </label>
-            {session.isAdmin ? <span className="admin-chip">Admin</span> : null}
+            {session.isAdmin ? <Badge variant="secondary">Admin</Badge> : null}
             <span className="user-chip">{session.name}</span>
-            <button type="button" className="ghost-btn" onClick={onLogout}>
+            <Button type="button" variant="outline" onClick={onLogout}>
               Log out
-            </button>
+            </Button>
           </div>
         </header>
 
@@ -417,67 +422,64 @@ export function PracticeWorkspace({ session, onLogout }: PracticeWorkspaceProps)
                   <div className="editor-actions">
                     {mode === 'challenge' ? (
                       <>
-                        <button
+                        <Button
                           type="button"
-                          className="ghost-btn"
+                          variant="outline"
                           onClick={() => setShowSolution((v) => !v)}
                         >
                           {showSolution ? 'Hide solution' : 'Show solution'}
-                        </button>
+                        </Button>
                         {progress[question.id]?.solved ? (
-                          <button
+                          <Button
                             type="button"
-                            className="ghost-btn"
+                            variant="outline"
                             onClick={() =>
                               void markUnsolved(session.id, question.id).then(setProgress)
                             }
                           >
                             Mark unsolved
-                          </button>
+                          </Button>
                         ) : (
-                          <button
+                          <Button
                             type="button"
-                            className="ghost-btn"
+                            variant="outline"
                             onClick={() =>
                               void markSolved(session.id, question.id).then(setProgress)
                             }
                           >
                             Mark solved
-                          </button>
+                          </Button>
                         )}
                       </>
                     ) : null}
-                    <button
+                    <Button
                       type="button"
-                      className="ghost-btn"
+                      variant="outline"
                       onClick={() => void bootDatabase(question.starterSql)}
                     >
                       Reset DB
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
-                      className="primary-btn"
                       onClick={() => void runQueryAndExplain()}
                       disabled={busy}
                     >
                       {busy ? 'Running…' : 'Run & explain'}
-                    </button>
+                    </Button>
                   </div>
                 </header>
 
                 {mode === 'challenge' ? (
                   <div className="status-row">
-                    <span className={`tag ${progress[question.id]?.solved ? 'solved' : 'open'}`}>
+                    <Badge variant={progress[question.id]?.solved ? 'default' : 'outline'}>
                       {progress[question.id]?.solved ? 'Solved' : 'Not solved'}
-                    </span>
+                    </Badge>
                     <span className="muted">
                       Attempts: {progress[question.id]?.attempts ?? 0}
                     </span>
-                    {matchState === true ? (
-                      <span className="tag solved">Result matched</span>
-                    ) : null}
+                    {matchState === true ? <Badge>Result matched</Badge> : null}
                     {matchState === false ? (
-                      <span className="tag open">Result not matched</span>
+                      <Badge variant="destructive">Result not matched</Badge>
                     ) : null}
                     {matchState === null && steps.length > 0 ? (
                       <span className="muted">

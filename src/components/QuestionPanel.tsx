@@ -1,3 +1,7 @@
+import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { schemaLinesForTables, schemaOverview } from '../data/seedSchema'
 import type { AppMode, BankQuestion } from '../types'
 import type { ProgressMap } from '../lib/progress'
@@ -45,38 +49,14 @@ export function QuestionPanel({
         </div>
       </div>
 
-      <div className="mode-switch multi">
-        <button
-          type="button"
-          className={mode === 'challenge' ? 'active' : ''}
-          onClick={() => onModeChange('challenge')}
-        >
-          Questions
-        </button>
-        <button
-          type="button"
-          className={mode === 'progress' ? 'active' : ''}
-          onClick={() => onModeChange('progress')}
-        >
-          Progress
-        </button>
-        <button
-          type="button"
-          className={mode === 'sandbox' ? 'active' : ''}
-          onClick={() => onModeChange('sandbox')}
-        >
-          Sandbox
-        </button>
-        {isAdmin ? (
-          <button
-            type="button"
-            className={mode === 'admin' ? 'active' : ''}
-            onClick={() => onModeChange('admin')}
-          >
-            Admin
-          </button>
-        ) : null}
-      </div>
+      <Tabs value={mode} onValueChange={(value) => onModeChange(value as AppMode)}>
+        <TabsList className={`grid h-auto w-full ${isAdmin ? 'grid-cols-4' : 'grid-cols-3'}`}>
+          <TabsTrigger value="challenge">Questions</TabsTrigger>
+          <TabsTrigger value="progress">Progress</TabsTrigger>
+          <TabsTrigger value="sandbox">Sandbox</TabsTrigger>
+          {isAdmin ? <TabsTrigger value="admin">Admin</TabsTrigger> : null}
+        </TabsList>
+      </Tabs>
 
       <div className="side-progress-card">
         <div className="side-progress-top">
@@ -92,10 +72,10 @@ export function QuestionPanel({
 
       {mode === 'challenge' || mode === 'progress' ? (
         <>
-          <label className="field-label" htmlFor="question-search">
+          <Label className="field-label" htmlFor="question-search">
             Search questions
-          </label>
-          <input
+          </Label>
+          <Input
             id="question-search"
             className="side-search"
             value={filter}
@@ -124,11 +104,11 @@ export function QuestionPanel({
           </select>
 
           <div className="meta-row">
-            <span className="pill">{question.difficulty}</span>
-            <span className="pill quiet">{question.topic}</span>
-            <span className={`pill ${solved ? 'solved' : 'open'}`}>
+            <Badge>{question.difficulty}</Badge>
+            <Badge variant="secondary">{question.topic}</Badge>
+            <Badge variant={solved ? 'default' : 'outline'}>
               {solved ? 'Solved' : 'Not solved'}
-            </span>
+            </Badge>
           </div>
 
           <section className="side-section">

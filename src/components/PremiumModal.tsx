@@ -1,41 +1,66 @@
+import { BookStack, Check, Code, Crown, StatsReport } from 'iconoir-react'
+import { IconButton } from '@/components/ui/icon-button'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+
 interface PremiumModalProps {
   open: boolean
   onClose: () => void
   onActivate: () => void
 }
 
-export function PremiumModal({ open, onClose, onActivate }: PremiumModalProps) {
-  if (!open) return null
+const PERKS = [
+  { Icon: BookStack, label: 'All Intermediate and Advanced lessons' },
+  { Icon: Code, label: 'SQL, Pandas, and PySpark editors' },
+  { Icon: StatsReport, label: 'Expected output checks and progress tracking' },
+]
 
+export function PremiumModal({ open, onClose, onActivate }: PremiumModalProps) {
   return (
-    <div className="dd-modal-backdrop" role="presentation" onClick={onClose}>
-      <div
-        className="dd-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="premium-title"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 id="premium-title">Unlock DataDojo Premium</h2>
-        <p>
-          Free plan includes all <strong>Basic SQL</strong> lessons. Premium unlocks
-          Intermediate + Advanced questions, full solutions, and multi-language practice.
-        </p>
-        <ul>
-          <li>All Intermediate & Advanced lessons</li>
-          <li>SQL · Pandas · PySpark editors</li>
-          <li>Expected output checks & progress tracking</li>
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Crown className="text-[#e11d48]" aria-hidden="true" />
+            DataDojo Premium
+          </DialogTitle>
+          <DialogDescription className="sr-only">
+            Free plan includes Basic SQL lessons. Premium unlocks the rest.
+          </DialogDescription>
+        </DialogHeader>
+        <ul className="grid gap-3 p-0">
+          {PERKS.map(({ Icon, label }) => (
+            <li key={label} className="flex list-none items-center gap-3 text-sm">
+              <span className="grid size-8 place-items-center rounded-full bg-[#ffe4e8] text-[#be123c]">
+                <Icon aria-hidden="true" />
+              </span>
+              {label}
+            </li>
+          ))}
         </ul>
-        <div className="dd-modal-actions">
-          <button type="button" className="dl-ghost" onClick={onClose}>
-            Keep free plan
-          </button>
-          <button type="button" className="dd-premium-btn" onClick={onActivate}>
-            Activate Premium
-          </button>
-        </div>
-        <p className="dd-modal-note">Demo unlock — no payment in this prototype.</p>
-      </div>
-    </div>
+        <DialogFooter className="border-0 bg-transparent sm:justify-end">
+          <Button type="button" variant="outline" onClick={onClose}>
+            Keep free
+          </Button>
+          <IconButton
+            label="Activate Premium"
+            text="Activate"
+            labelFrom="sm"
+            icon={<Check />}
+            variant="default"
+            className="bg-[#e11d48] text-white hover:bg-[#be123c]"
+            onClick={onActivate}
+          />
+        </DialogFooter>
+        <p className="text-xs text-muted-foreground">Demo unlock — no payment in this prototype.</p>
+      </DialogContent>
+    </Dialog>
   )
 }
