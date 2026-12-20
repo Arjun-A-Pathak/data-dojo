@@ -1,3 +1,5 @@
+import { BookStack, Check, Code, Crown, StatsReport } from 'iconoir-react'
+import { IconButton } from '@/components/ui/icon-button'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -14,33 +16,46 @@ interface PremiumModalProps {
   onActivate: () => void
 }
 
+const PERKS = [
+  { Icon: BookStack, label: 'All Intermediate and Advanced lessons' },
+  { Icon: Code, label: 'SQL, Pandas, and PySpark editors' },
+  { Icon: StatsReport, label: 'Expected output checks and progress tracking' },
+]
+
 export function PremiumModal({ open, onClose, onActivate }: PremiumModalProps) {
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>Unlock DataDojo Premium</DialogTitle>
-          <DialogDescription>
-            Free plan includes all Basic SQL lessons. Premium unlocks Intermediate + Advanced
-            questions, full solutions, and multi-language practice.
+          <DialogTitle className="flex items-center gap-2">
+            <Crown className="text-[#e11d48]" aria-hidden="true" />
+            DataDojo Premium
+          </DialogTitle>
+          <DialogDescription className="sr-only">
+            Free plan includes Basic SQL lessons. Premium unlocks the rest.
           </DialogDescription>
         </DialogHeader>
-        <ul className="grid gap-1.5 pl-4 text-sm">
-          <li>All Intermediate & Advanced lessons</li>
-          <li>SQL · Pandas · PySpark editors</li>
-          <li>Expected output checks & progress tracking</li>
+        <ul className="grid gap-3 p-0">
+          {PERKS.map(({ Icon, label }) => (
+            <li key={label} className="flex list-none items-center gap-3 text-sm">
+              <span className="grid size-8 place-items-center rounded-full bg-[#ffe4e8] text-[#be123c]">
+                <Icon aria-hidden="true" />
+              </span>
+              {label}
+            </li>
+          ))}
         </ul>
         <DialogFooter className="border-0 bg-transparent sm:justify-end">
           <Button type="button" variant="outline" onClick={onClose}>
-            Keep free plan
+            Keep free
           </Button>
-          <Button
-            type="button"
+          <IconButton
+            label="Activate Premium"
+            icon={<Check />}
+            variant="default"
             className="bg-[#e11d48] text-white hover:bg-[#be123c]"
             onClick={onActivate}
-          >
-            Activate Premium
-          </Button>
+          />
         </DialogFooter>
         <p className="text-xs text-muted-foreground">Demo unlock — no payment in this prototype.</p>
       </DialogContent>

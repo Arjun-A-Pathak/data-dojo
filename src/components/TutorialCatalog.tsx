@@ -1,8 +1,25 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQueryState } from 'nuqs'
+import {
+  CheckCircle,
+  Crown,
+  Flash,
+  Leaf,
+  List,
+  Lock,
+  NavArrowLeft,
+  NavArrowRight,
+  Play,
+  Refresh,
+  Rocket,
+  Search,
+} from 'iconoir-react'
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import { Input } from '@/components/ui/input'
 import { OptionSelect } from '@/components/ui/option-select'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { DifficultyIcon } from './DifficultyIcon'
 import { buildCurriculum, type TrackLevel } from '../data/curriculum'
 import { activatePremium, isLessonPremium } from '../lib/premium'
 import type { ProgressMap } from '../lib/progress'
@@ -14,11 +31,11 @@ import { SiteHeader } from './SiteHeader'
 
 type DifficultyFilter = 'all' | TrackLevel
 
-const FILTERS: { id: DifficultyFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'basic', label: 'Easy' },
-  { id: 'intermediate', label: 'Intermediate' },
-  { id: 'advanced', label: 'Hard' },
+const FILTERS: { id: DifficultyFilter; label: string; Icon: typeof List }[] = [
+  { id: 'all', label: 'All', Icon: List },
+  { id: 'basic', label: 'Easy', Icon: Leaf },
+  { id: 'intermediate', label: 'Intermediate', Icon: Flash },
+  { id: 'advanced', label: 'Hard', Icon: Rocket },
 ]
 
 interface TutorialCatalogProps {
@@ -133,25 +150,30 @@ export function TutorialCatalog({
 
       <section className="dl-hero">
         <h1>Practice SQL the way the engine thinks</h1>
-        <p className="dl-hero-lead">
-          Write interview queries against live tables. Run them. See each JOIN, filter, and
-          aggregation the engine actually performs.
-        </p>
         <div className="dl-hero-actions">
           <Button
             type="button"
             size="lg"
+            aria-label={continueLabel}
             onClick={() => {
               if (!nextLesson) return
               tryOpenQuestion(nextLesson.question.id, nextLesson.level)
             }}
           >
-            {continueLabel}
+            <Play />
+            {nextLesson ? nextLesson.lessonCode : 'Browse'}
           </Button>
         </div>
-        <p className="dl-progress-line">
-          {summary.solved}/{summary.total} solved
-          {premium ? ' · Premium' : ' · Easy lessons are free'}
+        <p className="dl-progress-line flex items-center gap-3">
+          <span className="inline-flex items-center gap-1.5" aria-label={`${summary.solved} of ${summary.total} solved`}>
+            <CheckCircle />
+            {summary.solved}/{summary.total}
+          </span>
+          {premium ? (
+            <span className="inline-flex items-center text-[#be123c]" role="img" aria-label="Premium">
+              <Crown />
+            </span>
+          ) : null}
         </p>
       </section>
 
@@ -159,70 +181,77 @@ export function TutorialCatalog({
         <div className="dl-catalog-toolbar">
           <div>
             <h2 className="dl-section-title">{filterHeading}</h2>
-            <p className="dl-section-blurb">
-              {filtered.length} {filtered.length === 1 ? 'lesson' : 'lessons'}
-            </p>
           </div>
           <div className="dl-toolbar-controls">
-            <label className="dl-search-label">
+            <label className="dl-search-label relative">
               <span className="sr-only">Search lessons</span>
+              <Search className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
               <Input
-                className="dl-search"
+                className="dl-search pl-9"
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search by title"
+                placeholder="Search"
               />
             </label>
             <div className="dl-filter-row" role="group" aria-label="Difficulty filter">
               {FILTERS.map((f) => (
-                <Button
-                  key={f.id}
-                  type="button"
-                  variant={filter === f.id ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => setFilter(f.id)}
-                >
-                  {f.label}
-                  <span className="dl-filter-count">{counts[f.id]}</span>
-                </Button>
+                <Tooltip key={f.id}>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant={filter === f.id ? 'default' : 'outline'}
+                      size="sm"
+                      aria-label={`${f.label}, ${counts[f.id]} lessons`}
+                      aria-pressed={filter === f.id}
+                      onClick={() => setFilter(f.id)}
+                    >
+                      <f.Icon />
+                      <span className="dl-filter-count">{counts[f.id]}</span>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>{f.label}</TooltipContent>
+                </Tooltip>
               ))}
             </div>
           </div>
         </div>
 
         {pageLessons.length === 0 ? (
-          <p className="muted">No lessons match this filter. Clear search or pick another difficulty.</p>
+          <p className="muted flex items-center gap-2">
+            <Search />
+            No matches
+          </p>
         ) : (
           <div className="dl-lesson-list">
             {pageLessons.map((lesson) => {
               const solved = Boolean(progress[lesson.question.id]?.solved)
               const lessonLocked = isLessonPremium(lesson.level) && !premium
-              const difficultyLabel =
-                lesson.level === 'basic'
-                  ? 'Easy'
-                  : lesson.level === 'intermediate'
-                    ? 'Intermediate'
-                    : 'Hard'
+              const StartIcon = lessonLocked ? Lock : solved ? Refresh : Play
+              const startLabel = lessonLocked ? 'Unlock with Premium' : solved ? 'Review' : 'Start'
               return (
                 <Button
                   key={lesson.question.id}
                   type="button"
                   variant="outline"
+                  aria-label={`Lesson ${lesson.lessonCode}: ${lesson.title}. ${startLabel}`}
                   className={`dl-lesson h-auto w-full flex-col items-start justify-start gap-2 whitespace-normal px-4 py-3 text-left font-normal ${solved ? 'solved' : ''} ${lessonLocked ? 'locked' : ''}`}
                   onClick={() => tryOpenQuestion(lesson.question.id, lesson.level)}
                 >
                   <div className="dl-lesson-meta">
-                    <span className="dl-lesson-code">Lesson {lesson.lessonCode}</span>
-                    <span className="dl-lesson-tags">
-                      <span className={`dl-diff-pill ${lesson.level}`}>{difficultyLabel}</span>
-                      {lessonLocked ? <span className="dd-lock-pill">Premium</span> : null}
-                      {solved ? <span className="dl-solved-tag">Solved</span> : null}
+                    <span className="dl-lesson-code">{lesson.lessonCode}</span>
+                    <span className="dl-lesson-tags flex items-center gap-1.5">
+                      <DifficultyIcon level={lesson.level} />
+                      {solved ? (
+                        <span role="img" aria-label="Solved" className="inline-flex text-emerald-600">
+                          <CheckCircle />
+                        </span>
+                      ) : null}
                     </span>
                   </div>
                   <h3>{lesson.title}</h3>
-                  <span className="dl-start">
-                    {lessonLocked ? 'Unlock with Premium' : solved ? 'Review' : 'Start'}
+                  <span className="dl-start" role="img" aria-label={startLabel}>
+                    <StartIcon />
                   </span>
                 </Button>
               )
@@ -233,7 +262,6 @@ export function TutorialCatalog({
         {filtered.length > 0 ? (
           <nav className="dl-pagination" aria-label="Lesson pages">
             <label className="dl-page-size">
-              <span>Rows</span>
               <OptionSelect
                 value={String(pageSize)}
                 ariaLabel="Lessons per page"
@@ -242,18 +270,16 @@ export function TutorialCatalog({
                   void setSize(Number(value))
                   setPage(1)
                 }}
-                options={PAGE_SIZES.map((n) => ({ value: String(n), label: `${n} per page` }))}
+                options={PAGE_SIZES.map((n) => ({ value: String(n), label: String(n) }))}
               />
             </label>
-            <Button
-              type="button"
+            <IconButton
+              label="Previous page"
+              icon={<NavArrowLeft />}
               variant="outline"
-              size="sm"
               disabled={safePage <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-            >
-              Previous
-            </Button>
+            />
             <div className="dl-page-numbers">
               {Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => (
                 <Button
@@ -268,15 +294,13 @@ export function TutorialCatalog({
                 </Button>
               ))}
             </div>
-            <Button
-              type="button"
+            <IconButton
+              label="Next page"
+              icon={<NavArrowRight />}
               variant="outline"
-              size="sm"
               disabled={safePage >= pageCount}
               onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
-            >
-              Next
-            </Button>
+            />
           </nav>
         ) : null}
       </main>

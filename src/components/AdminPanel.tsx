@@ -1,7 +1,26 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useQueryStates } from 'nuqs'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import {
+  Cloud,
+  Database,
+  EditPencil,
+  HardDrive,
+  NavArrowLeft,
+  NavArrowRight,
+  Plus,
+  Refresh,
+  Settings,
+  StatsReport,
+  Table,
+  Trash,
+  Upload,
+  Download,
+  BookStack,
+} from 'iconoir-react'
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
+import { DifficultyIcon } from '@/components/DifficultyIcon'
 import { Input } from '@/components/ui/input'
 import { OptionSelect } from '@/components/ui/option-select'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -490,19 +509,27 @@ export function AdminPanel({
     <section className="panel admin-panel admin-shell">
       <header className="section-head admin-head">
         <div>
-          <h2>Admin console</h2>
-          <p>
-            Add the <strong>question</strong>, then assign data — reuse system tables, copy an
-            existing upload, or add a new CSV.
-          </p>
+          <h2 className="flex items-center gap-2">
+            <Settings aria-hidden="true" />
+            Admin
+          </h2>
         </div>
         <div className="admin-head-meta">
-          <span className={`admin-store-pill ${mode === 'cloud' ? 'cloud' : 'local'}`}>
-            Store: {mode === 'cloud' ? 'Supabase DB' : 'This browser (local)'}
+          <span
+            className={`admin-store-pill ${mode === 'cloud' ? 'cloud' : 'local'} inline-flex items-center gap-1.5`}
+            title={mode === 'cloud' ? 'Store: Supabase DB' : 'Store: this browser (local)'}
+            aria-label={mode === 'cloud' ? 'Store: Supabase DB' : 'Store: this browser (local)'}
+          >
+            {mode === 'cloud' ? <Cloud /> : <HardDrive />}
+            {mode === 'cloud' ? 'Cloud' : 'Local'}
           </span>
-          <Button type="button" variant="outline" onClick={onRefresh} disabled={loading || busy}>
-            Refresh
-          </Button>
+          <IconButton
+            label="Refresh"
+            icon={<Refresh className={loading ? 'animate-spin' : undefined} />}
+            variant="outline"
+            onClick={onRefresh}
+            disabled={loading || busy}
+          />
         </div>
       </header>
 
@@ -520,14 +547,15 @@ export function AdminPanel({
         <TabsList className="h-auto w-full flex-wrap justify-start">
           {(
             [
-              ['overview', 'Overview'],
-              ['problems', `Problems (${customQuestions.length})`],
-              ['add', editingId ? 'Edit question' : 'Add question'],
-              ['dataset', 'Assign dataset'],
+              ['overview', 'Overview', StatsReport],
+              ['problems', `Problems (${customQuestions.length})`, BookStack],
+              ['add', editingId ? 'Edit question' : 'Add question', editingId ? EditPencil : Plus],
+              ['dataset', 'Assign dataset', Database],
             ] as const
-          ).map(([id, label]) => (
-            <TabsTrigger key={id} value={id}>
-              {label}
+          ).map(([id, label, TabIcon]) => (
+            <TabsTrigger key={id} value={id} aria-label={label} title={label}>
+              <TabIcon aria-hidden="true" />
+              {id === 'problems' ? customQuestions.length : null}
             </TabsTrigger>
           ))}
         </TabsList>
@@ -690,9 +718,7 @@ export function AdminPanel({
                           </div>
                         </td>
                         <td>
-                          <span className={`admin-diff ${q.difficulty.toLowerCase()}`}>
-                            {q.difficulty}
-                          </span>
+                          <DifficultyIcon level={q.difficulty} />
                         </td>
                         <td>
                           {needsTables ? (
@@ -714,26 +740,25 @@ export function AdminPanel({
                         </td>
                         <td>
                           <div className="admin-row-actions">
-                            <Button
-                              type="button"
+                            <IconButton
+                              label={needsTables ? 'Assign tables' : 'Tables'}
+                              icon={<Table />}
                               variant={needsTables ? 'default' : 'outline'}
-                              size="sm"
                               onClick={() => openDatasetFor(q.id)}
-                            >
-                              {needsTables ? 'Assign tables' : 'Tables'}
-                            </Button>
-                            <Button type="button" variant="outline" size="sm" onClick={() => startEdit(q)}>
-                              Edit
-                            </Button>
-                            <Button
-                              type="button"
+                            />
+                            <IconButton
+                              label="Edit"
+                              icon={<EditPencil />}
+                              variant="outline"
+                              onClick={() => startEdit(q)}
+                            />
+                            <IconButton
+                              label="Delete"
+                              icon={<Trash />}
                               variant="destructive"
-                              size="sm"
                               disabled={busy}
                               onClick={() => void handleDelete(q.id)}
-                            >
-                              Delete
-                            </Button>
+                            />
                           </div>
                         </td>
                       </tr>
@@ -748,7 +773,6 @@ export function AdminPanel({
                   {rangeFrom}–{rangeTo} of {filtered.length}
                 </p>
                 <label className="admin-page-size">
-                  <span>Rows</span>
                   <OptionSelect
                     value={String(pageSize)}
                     ariaLabel="Rows per page"
@@ -759,20 +783,18 @@ export function AdminPanel({
                         page: 1,
                       })
                     }}
-                    options={PAGE_SIZES.map((n) => ({ value: String(n), label: `${n} per page` }))}
+                    options={PAGE_SIZES.map((n) => ({ value: String(n), label: String(n) }))}
                   />
                 </label>
               </div>
               <div className="admin-pager-btns">
-                <Button
-                  type="button"
+                <IconButton
+                  label="Previous page"
+                  icon={<NavArrowLeft />}
                   variant="outline"
-                  size="sm"
                   disabled={currentPage <= 1}
                   onClick={() => void setAdminUrl({ page: currentPage - 1 })}
-                >
-                  Previous
-                </Button>
+                />
                 {Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => (
                   <Button
                     key={n}
@@ -785,15 +807,13 @@ export function AdminPanel({
                     {n}
                   </Button>
                 ))}
-                <Button
-                  type="button"
+                <IconButton
+                  label="Next page"
+                  icon={<NavArrowRight />}
                   variant="outline"
-                  size="sm"
                   disabled={currentPage >= pageCount}
                   onClick={() => void setAdminUrl({ page: currentPage + 1 })}
-                >
-                  Next
-                </Button>
+                />
               </div>
             </nav>
             </>
@@ -1050,8 +1070,9 @@ export function AdminPanel({
 
                 <div className="admin-import-actions">
                   <Button type="button" asChild>
-                    <label>
-                      Upload CSV
+                    <label aria-label="Upload CSV" title="Upload CSV">
+                      <Upload />
+                      CSV
                       <input
                         type="file"
                         accept=".csv,text/csv"
@@ -1071,7 +1092,8 @@ export function AdminPanel({
                       downloadText('datadojo-dataset-template.csv', SAMPLE_DATA_CSV, 'text/csv')
                     }
                   >
-                    Download sample CSV
+                    <Download />
+                    Sample CSV
                   </Button>
                 </div>
 
@@ -1135,15 +1157,13 @@ export function AdminPanel({
                           <code>{ds.tableName}</code> · {ds.columns.length} cols · {ds.rows.length}{' '}
                           rows
                         </span>
-                        <Button
-                          type="button"
+                        <IconButton
+                          label="Delete table"
+                          icon={<Trash />}
                           variant="destructive"
-                          size="sm"
                           disabled={busy}
                           onClick={() => void removeDataset(ds)}
-                        >
-                          Delete
-                        </Button>
+                        />
                       </li>
                     ))}
                   </ul>

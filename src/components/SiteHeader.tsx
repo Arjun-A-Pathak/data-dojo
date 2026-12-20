@@ -1,5 +1,6 @@
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { BookStack, Crown, LogOut, Settings, StatsReport } from 'iconoir-react'
+import { IconButton } from '@/components/ui/icon-button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { userInitials } from '../lib/premium'
 import type { SessionUser } from '../types'
 
@@ -28,7 +29,7 @@ export function SiteHeader({
     <header className="dd-topnav">
       <div className="dd-topnav-inner">
         <div className="dd-topnav-left">
-          <Button type="button" variant="ghost" className="dd-brand h-auto px-1" onClick={onLearn}>
+          <button type="button" className="dd-brand" onClick={onLearn}>
             <span className="dd-mark" aria-hidden="true">
               <svg className="size-7" viewBox="0 0 32 32" width="28" height="28">
                 <circle cx="16" cy="16" r="16" fill="#e11d48" />
@@ -44,66 +45,73 @@ export function SiteHeader({
               </svg>
             </span>
             <span className="dd-brand-name">DataDojo</span>
-          </Button>
+          </button>
 
           <nav className="dd-links" aria-label="Main">
             {onLearn ? (
-              <Button
-                type="button"
-                variant="ghost"
-                className={active === 'learn' ? 'bg-muted' : ''}
+              <IconButton
+                label="Lessons"
+                icon={<BookStack />}
+                className={active === 'learn' ? 'bg-muted text-primary' : ''}
                 aria-current={active === 'learn' ? 'page' : undefined}
                 onClick={onLearn}
-              >
-                Lessons
-              </Button>
+              />
             ) : null}
             {onProgress ? (
-              <Button
-                type="button"
-                variant="ghost"
-                className={active === 'progress' ? 'bg-muted' : ''}
+              <IconButton
+                label="Progress"
+                icon={<StatsReport />}
+                className={active === 'progress' ? 'bg-muted text-primary' : ''}
                 aria-current={active === 'progress' ? 'page' : undefined}
                 onClick={onProgress}
-              >
-                Progress
-              </Button>
+              />
             ) : null}
             {session.isAdmin && onAdmin ? (
-              <Button
-                type="button"
-                variant="ghost"
-                className={active === 'admin' ? 'bg-muted' : ''}
+              <IconButton
+                label="Admin"
+                icon={<Settings />}
+                className={active === 'admin' ? 'bg-muted text-primary' : ''}
                 aria-current={active === 'admin' ? 'page' : undefined}
                 onClick={onAdmin}
-              >
-                Admin
-              </Button>
+              />
             ) : null}
           </nav>
         </div>
 
         <div className="dd-topnav-right">
-          <div className="dd-profile" title={session.email}>
-            <span className="dd-avatar">{userInitials(session.name)}</span>
-            <span className="dd-profile-name">{session.name}</span>
-          </div>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="dd-avatar" aria-label={`${session.name}, ${session.email}`} role="img">
+                {userInitials(session.name)}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>{session.name}</TooltipContent>
+          </Tooltip>
 
           {isPremium ? (
-            <Badge className="h-auto bg-[#ffe4e8] px-3 py-1.5 text-[#be123c]">Premium</Badge>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span
+                  role="img"
+                  aria-label="Premium member"
+                  className="grid size-8 place-items-center rounded-full bg-[#ffe4e8] text-[#be123c]"
+                >
+                  <Crown />
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>Premium</TooltipContent>
+            </Tooltip>
           ) : (
-            <Button
-              type="button"
+            <IconButton
+              label="Unlock Premium"
+              icon={<Crown />}
+              variant="default"
               className="bg-[#e11d48] text-white hover:bg-[#be123c]"
               onClick={onPremium}
-            >
-              Unlock Premium
-            </Button>
+            />
           )}
 
-          <Button type="button" variant="ghost" onClick={onLogout}>
-            Log out
-          </Button>
+          <IconButton label="Log out" icon={<LogOut />} onClick={onLogout} />
         </div>
       </div>
     </header>

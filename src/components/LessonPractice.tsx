@@ -1,8 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryState } from 'nuqs'
+import {
+  Check,
+  CheckCircle,
+  Circle,
+  Cloud,
+  Code,
+  Database as DatabaseIcon,
+  Eye,
+  EyeClosed,
+  LightBulb,
+  Lock,
+  NavArrowLeft,
+  NavArrowRight,
+  FastArrowRight,
+  Page,
+  Play,
+  Refresh,
+  Terminal,
+  Undo,
+  WarningCircle,
+  WarningTriangle,
+} from 'iconoir-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import { OptionSelect } from '@/components/ui/option-select'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { DifficultyIcon } from './DifficultyIcon'
 import type { Database } from 'sql.js'
 import { buildCurriculum } from '../data/curriculum'
 import { seedSchemaSql } from '../data/seedSchema'
@@ -380,18 +404,23 @@ export function LessonPractice({
         />
         <div className="dl-main">
           <Alert>
-            <AlertDescription>
-              This lesson is on the Premium track. Unlock Premium to continue, or pick an Easy lesson.
-            </AlertDescription>
+            <Lock />
+            <AlertDescription>Premium lesson</AlertDescription>
           </Alert>
           <div className="lesson-nav-btns">
-            <Button type="button" variant="outline" onClick={onBack}>
-              Back to lessons
-            </Button>
+            <IconButton
+              label="Back to lessons"
+              icon={<NavArrowLeft />}
+              variant="outline"
+              onClick={onBack}
+            />
             {onPremium ? (
-              <Button type="button" onClick={onPremium}>
-                Unlock Premium
-              </Button>
+              <IconButton
+                label="Unlock Premium"
+                icon={<Lock />}
+                variant="default"
+                onClick={onPremium}
+              />
             ) : null}
           </div>
         </div>
@@ -412,15 +441,19 @@ export function LessonPractice({
         onLogout={onLogout}
       />
       <div className="lesson-subbar">
-        <Button type="button" variant="outline" onClick={onBack}>
-          ← All lessons
-        </Button>
-        <div className="dl-lesson-pill">
-          Lesson {lesson.lessonCode} · {question.difficulty}
+        <IconButton
+          label="All lessons"
+          icon={<NavArrowLeft />}
+          variant="outline"
+          onClick={onBack}
+        />
+        <div className="dl-lesson-pill flex items-center gap-2">
+          <span aria-label={`Lesson ${lesson.lessonCode}`}>{lesson.lessonCode}</span>
+          <DifficultyIcon level={question.difficulty} />
         </div>
         <div className="lesson-subbar-controls">
           <label className="dialect-picker">
-            <span>Language</span>
+            <Code aria-hidden="true" />
             <OptionSelect
               value={language}
               ariaLabel="Practice language"
@@ -435,7 +468,7 @@ export function LessonPractice({
           </label>
           {language === 'sql' ? (
             <label className="dialect-picker">
-              <span>SQL style</span>
+              <DatabaseIcon aria-hidden="true" />
               <OptionSelect
                 value={dialect}
                 ariaLabel="SQL style"
@@ -456,16 +489,38 @@ export function LessonPractice({
           <h1>{question.title}</h1>
           <p className="lesson-prompt">{question.prompt}</p>
 
-          <div className={`lesson-status ${solved ? 'ok' : ''}`} role="status">
-            {solved ? 'Solved' : 'Not solved yet'}
+          <div className="flex items-center gap-2">
+            <div
+              className={`lesson-status ${solved ? 'ok' : ''} inline-flex items-center`}
+              role="status"
+              aria-label={solved ? 'Solved' : 'Not solved yet'}
+            >
+              {solved ? <CheckCircle /> : <Circle />}
+            </div>
+            {engineNote ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span
+                    role="img"
+                    aria-label={engineNote}
+                    className="inline-flex text-muted-foreground"
+                  >
+                    <Cloud />
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>{engineNote}</TooltipContent>
+              </Tooltip>
+            ) : null}
           </div>
-          {engineNote ? <p className="muted">{engineNote}</p> : null}
 
           <section className="lesson-block">
-            <h2>Input tables</h2>
+            <h2 className="flex items-center gap-2">
+              <DatabaseIcon aria-hidden="true" />
+              <span className="sr-only">Input tables</span>
+            </h2>
             {loading ? (
               <p className="muted" role="status">
-                Loading practice tables…
+                <Refresh className="animate-spin" aria-label="Loading" />
               </p>
             ) : (
               visibleTables.map((table) => (
@@ -480,11 +535,13 @@ export function LessonPractice({
           </section>
 
           <section className="lesson-block expected-block">
-            <h2>Expected output</h2>
-            <p className="muted">Your result should match this table.</p>
+            <h2 className="flex items-center gap-2">
+              <Page aria-hidden="true" />
+              <span className="sr-only">Expected output</span>
+            </h2>
             {loading ? (
               <p className="muted" role="status">
-                Loading expected output…
+                <Refresh className="animate-spin" aria-label="Loading" />
               </p>
             ) : expected ? (
               <DataTable columns={expected.columns} rows={expected.rows} compact />
@@ -494,22 +551,20 @@ export function LessonPractice({
           </section>
 
           <div className="lesson-nav-btns">
-            <Button
-              type="button"
+            <IconButton
+              label="Previous lesson"
+              icon={<NavArrowLeft />}
               variant="outline"
               disabled={!prev}
               onClick={() => prev && onChangeQuestion(prev.question.id)}
-            >
-              ← Prev
-            </Button>
-            <Button
-              type="button"
-              size="sm"
+            />
+            <IconButton
+              label={jumpTarget && jumpTarget !== next ? 'Next unsolved lesson' : 'Next lesson'}
+              icon={jumpTarget && jumpTarget !== next ? <FastArrowRight /> : <NavArrowRight />}
+              variant="default"
               disabled={!jumpTarget}
               onClick={() => jumpTarget && onChangeQuestion(jumpTarget.question.id)}
-            >
-              {jumpTarget && jumpTarget !== next ? 'Next unsolved →' : 'Next →'}
-            </Button>
+            />
           </div>
         </aside>
 
@@ -526,44 +581,45 @@ export function LessonPractice({
           ) : null}
 
           <div className="editor-toolbar">
-            <Button type="button" variant="outline" onClick={() => setShowSolution((v) => !v)}>
-              {showSolution ? 'Hide solution' : 'Show solution'}
-            </Button>
+            <IconButton
+              label={showSolution ? 'Hide solution' : 'Show solution'}
+              icon={showSolution ? <EyeClosed /> : <Eye />}
+              variant="outline"
+              aria-pressed={showSolution}
+              onClick={() => setShowSolution((v) => !v)}
+            />
             {solved ? (
-              <Button
-                type="button"
+              <IconButton
+                label="Mark unsolved"
+                icon={<Undo />}
                 variant="outline"
                 onClick={() =>
                   void markUnsolved(session.id, question.id).then(applyProgress)
                 }
-              >
-                Mark unsolved
-              </Button>
+              />
             ) : (
-              <Button
-                type="button"
+              <IconButton
+                label={
+                  canMarkSolved
+                    ? 'Mark solved'
+                    : 'Mark solved (run a matching query first)'
+                }
+                icon={<Check />}
                 variant="outline"
                 disabled={!canMarkSolved}
-                title={
-                  canMarkSolved
-                    ? undefined
-                    : 'Run a query that matches expected output first'
-                }
                 onClick={() =>
                   void markSolved(session.id, question.id).then(applyProgress)
                 }
-              >
-                Mark solved
-              </Button>
+              />
             )}
-            <Button
-              type="button"
+            <IconButton
+              label={busy ? 'Running' : `Run (${shortcut})`}
+              icon={busy ? <Refresh className="animate-spin" /> : <Play />}
+              variant="default"
               onClick={() => void run()}
               disabled={busy || loading}
               aria-keyshortcuts="Meta+Enter Control+Enter"
-            >
-              {busy ? 'Running…' : `Run ${shortcut}`}
-            </Button>
+            />
           </div>
 
           <textarea
@@ -576,9 +632,10 @@ export function LessonPractice({
 
           {showSolution ? (
             <div className="solution-box">
-              <h3>
-                Reference solution (
-                {language === 'sql' ? dialectLabels[dialect] : language})
+              <h3 className="flex items-center gap-2">
+                <LightBulb aria-hidden="true" />
+                <span className="sr-only">Reference solution</span>
+                {language === 'sql' ? dialectLabels[dialect] : language}
               </h3>
               <pre className="mini-sql">{solutionFor(question, language, dialect)}</pre>
               {question.explanation ? <p>{question.explanation}</p> : null}
@@ -586,24 +643,38 @@ export function LessonPractice({
           ) : null}
 
           {error ? (
-            <div className="error-banner" role="alert">
+            <div className="error-banner flex items-center gap-2" role="alert">
+              <WarningCircle className="shrink-0" />
               {error}
             </div>
           ) : null}
           {matchState === true ? (
-            <div className="success-banner" role="status">
-              {MATCH_OK}
+            <div
+              className="success-banner flex items-center gap-2"
+              role="status"
+              aria-label={MATCH_OK}
+              title={MATCH_OK}
+            >
+              <CheckCircle />
             </div>
           ) : null}
           {matchState === false ? (
-            <div className="warn-banner" role="status">
-              {MISMATCH}
+            <div
+              className="warn-banner flex items-center gap-2"
+              role="status"
+              aria-label={MISMATCH}
+              title={MISMATCH}
+            >
+              <WarningTriangle />
             </div>
           ) : null}
 
           {userOutput ? (
             <section className="lesson-block">
-              <h2>Your output</h2>
+              <h2 className="flex items-center gap-2">
+                <Terminal aria-hidden="true" />
+                <span className="sr-only">Your output</span>
+              </h2>
               <DataTable columns={userOutput.columns} rows={userOutput.rows} />
             </section>
           ) : null}

@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import { CheckCircle, Circle, NavArrowDown, NavArrowUp, Play, StatsReport } from 'iconoir-react'
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import type { BankQuestion } from '../types'
 import type { ProgressMap } from '../lib/progress'
 import { summarizeProgress } from '../lib/progress'
@@ -23,20 +25,16 @@ export function ProgressPanel({ questions, progress, onOpenQuestion }: ProgressP
   return (
     <section className="panel progress-panel">
       <header className="section-head">
-        <h2>Your progress</h2>
-        <p>
-          {summary.solved === 0
-            ? 'Start with the recommended question — one interview pattern at a time.'
-            : summary.solved === summary.total
-              ? 'Every question is solved. Review any of them to keep the patterns sharp.'
-              : `${summary.total - summary.solved} left. Next up is queued below.`}
-        </p>
+        <h2 className="flex items-center gap-2">
+          <StatsReport aria-hidden="true" />
+          <span className="sr-only">Your progress</span>
+        </h2>
       </header>
 
       <div className="progress-hero">
-        <div className="progress-score">
+        <div className="progress-score" aria-label={`${summary.solved} of ${summary.total} solved`}>
           <strong>{summary.solved}</strong>
-          <span>/ {summary.total} solved</span>
+          <span>/ {summary.total}</span>
         </div>
         <div className="progress-bar" aria-hidden="true">
           <span style={{ width: `${summary.percent}%` }} />
@@ -46,64 +44,76 @@ export function ProgressPanel({ questions, progress, onOpenQuestion }: ProgressP
 
       {nextUp ? (
         <div className="progress-next">
-          <p className="progress-next-label">Recommended next</p>
           <h3>
             Q{nextUp.number}. {nextUp.title}
           </h3>
-          <Button type="button" size="sm" onClick={() => onOpenQuestion(nextUp.id)}>
-            Continue this question
-          </Button>
+          <IconButton
+            label="Continue this question"
+            icon={<Play />}
+            variant="default"
+            onClick={() => onOpenQuestion(nextUp.id)}
+          />
         </div>
       ) : null}
 
       <div className="progress-columns">
         <div>
-          <h3>Solved ({solved.length})</h3>
+          <h3 className="flex items-center gap-2" aria-label={`Solved (${solved.length})`}>
+            <CheckCircle className="text-emerald-600" aria-hidden="true" />
+            {solved.length}
+          </h3>
           <ul className="progress-list">
-            {solved.length === 0 ? (
-              <li className="muted">None yet — run a matching query to land the first one.</li>
-            ) : (
-              solved.map((q) => (
-                <li key={q.id}>
-                  <Button type="button" variant="ghost" className="h-auto w-full justify-start" onClick={() => onOpenQuestion(q.id)}>
-                    <span className="tag solved">Solved</span>
-                    <span>
-                      Q{q.number}. {q.title}
-                    </span>
-                  </Button>
-                </li>
-              ))
-            )}
+            {solved.map((q) => (
+              <li key={q.id}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-auto w-full justify-start"
+                  onClick={() => onOpenQuestion(q.id)}
+                >
+                  <CheckCircle className="text-emerald-600" aria-label="Solved" />
+                  <span>
+                    Q{q.number}. {q.title}
+                  </span>
+                </Button>
+              </li>
+            ))}
           </ul>
         </div>
         <div>
-          <h3>Still open ({unsolved.length})</h3>
+          <h3 className="flex items-center gap-2" aria-label={`Still open (${unsolved.length})`}>
+            <Circle className="text-muted-foreground" aria-hidden="true" />
+            {unsolved.length}
+          </h3>
           <ul className="progress-list">
-            {unsolved.length === 0 ? (
-              <li className="muted">Nothing left in the bank.</li>
-            ) : (
-              unsolvedShown.map((q) => (
-                <li key={q.id}>
-                  <Button type="button" variant="ghost" className="h-auto w-full justify-start" onClick={() => onOpenQuestion(q.id)}>
-                    <span className="tag open">Open</span>
-                    <span>
-                      Q{q.number}. {q.title}
-                    </span>
-                  </Button>
-                </li>
-              ))
-            )}
+            {unsolvedShown.map((q) => (
+              <li key={q.id}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-auto w-full justify-start"
+                  onClick={() => onOpenQuestion(q.id)}
+                >
+                  <Circle className="text-muted-foreground" aria-label="Open" />
+                  <span>
+                    Q{q.number}. {q.title}
+                  </span>
+                </Button>
+              </li>
+            ))}
           </ul>
           {unsolved.length > UNSOLVED_PREVIEW ? (
-            <Button
-              type="button"
+            <IconButton
+              label={
+                showAllUnsolved
+                  ? 'Show fewer'
+                  : `Show remaining ${unsolved.length - UNSOLVED_PREVIEW}`
+              }
+              icon={showAllUnsolved ? <NavArrowUp /> : <NavArrowDown />}
               variant="outline"
+              aria-expanded={showAllUnsolved}
               onClick={() => setShowAllUnsolved((v) => !v)}
-            >
-              {showAllUnsolved
-                ? 'Show fewer'
-                : `Show remaining ${unsolved.length - UNSOLVED_PREVIEW}`}
-            </Button>
+            />
           ) : null}
         </div>
       </div>

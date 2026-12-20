@@ -1,3 +1,4 @@
+import { Cpu, Filter, InfoCircle, WarningCircle } from 'iconoir-react'
 import type { ExecutionStep } from '../types'
 import { DataTable } from './DataTable'
 import { summarizeWherePass } from '../lib/stepVisualizer'
@@ -24,21 +25,35 @@ export function ExecutionSteps({ steps, hasRun = false, error }: ExecutionStepsP
   return (
     <section className="steps-panel">
       <header className="section-head">
-        <h2>How the engine thought</h2>
-        <p>JOIN, WHERE, and aggregations — the steps interviewers care about.</p>
+        <h2 className="flex items-center gap-2">
+          <Cpu aria-hidden="true" />
+          How the engine thought
+        </h2>
       </header>
 
       {error ? (
-        <div className="error-banner" role="alert">
+        <div className="error-banner flex items-center gap-2" role="alert">
+          <WarningCircle className="shrink-0" />
           {error}
         </div>
       ) : null}
 
       {!error && methodSteps.length === 0 ? (
-        <div className="empty-table">
-          {hasRun
-            ? 'This run didn’t use JOIN, WHERE, or aggregation, so there’s no engine trace. Those steps appear here when the query uses them.'
-            : 'Run a query to see how the engine processes JOIN, WHERE, and aggregations.'}
+        <div
+          className="empty-table flex items-center justify-center"
+          role="status"
+          aria-label={
+            hasRun
+              ? 'This run didn’t use JOIN, WHERE, or aggregation, so there’s no engine trace.'
+              : 'Run a query to see how the engine processes JOIN, WHERE, and aggregations.'
+          }
+          title={
+            hasRun
+              ? 'This run didn’t use JOIN, WHERE, or aggregation, so there’s no engine trace.'
+              : 'Run a query to see how the engine processes JOIN, WHERE, and aggregations.'
+          }
+        >
+          <InfoCircle />
         </div>
       ) : null}
 
@@ -75,7 +90,10 @@ export function ExecutionSteps({ steps, hasRun = false, error }: ExecutionStepsP
                   compact
                 />
                 <div className="nested-block">
-                  <div className="nested-title">Rows kept after WHERE</div>
+                  <div className="nested-title flex items-center gap-2">
+                    <Filter aria-hidden="true" />
+                    <span className="sr-only">Rows kept after WHERE</span>
+                  </div>
                   <DataTable columns={step.kept.columns} rows={step.kept.rows} compact />
                 </div>
               </>
