@@ -51,6 +51,7 @@ export function SiteHeader({
             {onLearn ? (
               <IconButton
                 label="Lessons"
+                labelFrom="md"
                 icon={<BookStack />}
                 className={active === 'learn' ? 'bg-muted text-primary' : ''}
                 aria-current={active === 'learn' ? 'page' : undefined}
@@ -60,6 +61,7 @@ export function SiteHeader({
             {onProgress ? (
               <IconButton
                 label="Progress"
+                labelFrom="md"
                 icon={<StatsReport />}
                 className={active === 'progress' ? 'bg-muted text-primary' : ''}
                 aria-current={active === 'progress' ? 'page' : undefined}
@@ -69,6 +71,7 @@ export function SiteHeader({
             {session.isAdmin && onAdmin ? (
               <IconButton
                 label="Admin"
+                labelFrom="md"
                 icon={<Settings />}
                 className={active === 'admin' ? 'bg-muted text-primary' : ''}
                 aria-current={active === 'admin' ? 'page' : undefined}
@@ -85,8 +88,9 @@ export function SiteHeader({
                 {userInitials(session.name)}
               </span>
             </TooltipTrigger>
-            <TooltipContent>{session.name}</TooltipContent>
+            <TooltipContent className="lg:hidden">{session.name}</TooltipContent>
           </Tooltip>
+          <span className="hidden text-sm font-medium lg:inline">{session.name}</span>
 
           {isPremium ? (
             <Tooltip>
@@ -94,16 +98,18 @@ export function SiteHeader({
                 <span
                   role="img"
                   aria-label="Premium member"
-                  className="grid size-8 place-items-center rounded-full bg-[#ffe4e8] text-[#be123c]"
+                  className="inline-flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-full bg-[#ffe4e8] px-1 text-sm font-medium text-[#be123c] md:px-3"
                 >
                   <Crown />
+                  <span className="hidden md:inline">Premium</span>
                 </span>
               </TooltipTrigger>
-              <TooltipContent>Premium</TooltipContent>
+              <TooltipContent className="md:hidden">Premium</TooltipContent>
             </Tooltip>
           ) : (
             <IconButton
-              label="Unlock Premium"
+              label="Premium"
+              labelFrom="md"
               icon={<Crown />}
               variant="default"
               className="bg-[#e11d48] text-white hover:bg-[#be123c]"
@@ -111,7 +117,7 @@ export function SiteHeader({
             />
           )}
 
-          <IconButton label="Log out" icon={<LogOut />} onClick={onLogout} />
+          <IconButton label="Log out" labelFrom="lg" icon={<LogOut />} onClick={onLogout} />
         </div>
       </div>
     </header>

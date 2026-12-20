@@ -410,6 +410,7 @@ export function LessonPractice({
           <div className="lesson-nav-btns">
             <IconButton
               label="Back to lessons"
+              labelFrom="sm"
               icon={<NavArrowLeft />}
               variant="outline"
               onClick={onBack}
@@ -417,6 +418,7 @@ export function LessonPractice({
             {onPremium ? (
               <IconButton
                 label="Unlock Premium"
+                labelFrom="sm"
                 icon={<Lock />}
                 variant="default"
                 onClick={onPremium}
@@ -443,6 +445,7 @@ export function LessonPractice({
       <div className="lesson-subbar">
         <IconButton
           label="All lessons"
+          labelFrom="md"
           icon={<NavArrowLeft />}
           variant="outline"
           onClick={onBack}
@@ -553,6 +556,8 @@ export function LessonPractice({
           <div className="lesson-nav-btns">
             <IconButton
               label="Previous lesson"
+              text="Previous"
+              labelFrom="sm"
               icon={<NavArrowLeft />}
               variant="outline"
               disabled={!prev}
@@ -560,6 +565,8 @@ export function LessonPractice({
             />
             <IconButton
               label={jumpTarget && jumpTarget !== next ? 'Next unsolved lesson' : 'Next lesson'}
+              text={jumpTarget && jumpTarget !== next ? 'Next unsolved' : 'Next'}
+              labelFrom="sm"
               icon={jumpTarget && jumpTarget !== next ? <FastArrowRight /> : <NavArrowRight />}
               variant="default"
               disabled={!jumpTarget}
@@ -583,6 +590,7 @@ export function LessonPractice({
           <div className="editor-toolbar">
             <IconButton
               label={showSolution ? 'Hide solution' : 'Show solution'}
+              labelFrom="sm"
               icon={showSolution ? <EyeClosed /> : <Eye />}
               variant="outline"
               aria-pressed={showSolution}
@@ -591,6 +599,7 @@ export function LessonPractice({
             {solved ? (
               <IconButton
                 label="Mark unsolved"
+                labelFrom="sm"
                 icon={<Undo />}
                 variant="outline"
                 onClick={() =>
@@ -604,6 +613,8 @@ export function LessonPractice({
                     ? 'Mark solved'
                     : 'Mark solved (run a matching query first)'
                 }
+                text="Mark solved"
+                labelFrom="sm"
                 icon={<Check />}
                 variant="outline"
                 disabled={!canMarkSolved}
@@ -614,6 +625,8 @@ export function LessonPractice({
             )}
             <IconButton
               label={busy ? 'Running' : `Run (${shortcut})`}
+              text={busy ? 'Running' : 'Run'}
+              labelFrom="sm"
               icon={busy ? <Refresh className="animate-spin" /> : <Play />}
               variant="default"
               onClick={() => void run()}

@@ -25,12 +25,13 @@ export function DifficultyIcon({ level }: { level: string }) {
         <span
           role="img"
           aria-label={label}
-          className={`inline-grid size-6 place-items-center rounded-full ${className}`}
+          className={`inline-flex h-6 min-w-6 items-center justify-center gap-1 rounded-full px-1 text-xs font-semibold sm:px-2 ${className}`}
         >
           <Icon width="0.95em" height="0.95em" />
+          <span className="hidden sm:inline">{label}</span>
         </span>
       </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
+      <TooltipContent className="sm:hidden">{label}</TooltipContent>
     </Tooltip>
   )
 }

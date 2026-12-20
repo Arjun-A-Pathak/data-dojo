@@ -525,6 +525,7 @@ export function AdminPanel({
           </span>
           <IconButton
             label="Refresh"
+            labelFrom="md"
             icon={<Refresh className={loading ? 'animate-spin' : undefined} />}
             variant="outline"
             onClick={onRefresh}
@@ -547,14 +548,15 @@ export function AdminPanel({
         <TabsList className="h-auto w-full flex-wrap justify-start">
           {(
             [
-              ['overview', 'Overview', StatsReport],
-              ['problems', `Problems (${customQuestions.length})`, BookStack],
-              ['add', editingId ? 'Edit question' : 'Add question', editingId ? EditPencil : Plus],
-              ['dataset', 'Assign dataset', Database],
+              ['overview', 'Overview', 'Overview', StatsReport],
+              ['problems', `Problems (${customQuestions.length})`, 'Problems', BookStack],
+              ['add', editingId ? 'Edit question' : 'Add question', editingId ? 'Edit' : 'Add', editingId ? EditPencil : Plus],
+              ['dataset', 'Assign dataset', 'Datasets', Database],
             ] as const
-          ).map(([id, label, TabIcon]) => (
+          ).map(([id, label, short, TabIcon]) => (
             <TabsTrigger key={id} value={id} aria-label={label} title={label}>
               <TabIcon aria-hidden="true" />
+              <span className="hidden sm:inline">{short}</span>
               {id === 'problems' ? customQuestions.length : null}
             </TabsTrigger>
           ))}
@@ -742,18 +744,21 @@ export function AdminPanel({
                           <div className="admin-row-actions">
                             <IconButton
                               label={needsTables ? 'Assign tables' : 'Tables'}
+                              labelFrom="xl"
                               icon={<Table />}
                               variant={needsTables ? 'default' : 'outline'}
                               onClick={() => openDatasetFor(q.id)}
                             />
                             <IconButton
                               label="Edit"
+                              labelFrom="xl"
                               icon={<EditPencil />}
                               variant="outline"
                               onClick={() => startEdit(q)}
                             />
                             <IconButton
                               label="Delete"
+                              labelFrom="xl"
                               icon={<Trash />}
                               variant="destructive"
                               disabled={busy}
@@ -790,6 +795,8 @@ export function AdminPanel({
               <div className="admin-pager-btns">
                 <IconButton
                   label="Previous page"
+                  text="Previous"
+                  labelFrom="sm"
                   icon={<NavArrowLeft />}
                   variant="outline"
                   disabled={currentPage <= 1}
@@ -809,6 +816,8 @@ export function AdminPanel({
                 ))}
                 <IconButton
                   label="Next page"
+                  text="Next"
+                  labelFrom="sm"
                   icon={<NavArrowRight />}
                   variant="outline"
                   disabled={currentPage >= pageCount}
@@ -1159,6 +1168,8 @@ export function AdminPanel({
                         </span>
                         <IconButton
                           label="Delete table"
+                          text="Delete"
+                          labelFrom="sm"
                           icon={<Trash />}
                           variant="destructive"
                           disabled={busy}

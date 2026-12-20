@@ -161,17 +161,20 @@ export function TutorialCatalog({
             }}
           >
             <Play />
-            {nextLesson ? nextLesson.lessonCode : 'Browse'}
+            <span className="sm:hidden">{nextLesson ? nextLesson.lessonCode : 'Browse'}</span>
+            <span className="hidden sm:inline">{continueLabel}</span>
           </Button>
         </div>
         <p className="dl-progress-line flex items-center gap-3">
           <span className="inline-flex items-center gap-1.5" aria-label={`${summary.solved} of ${summary.total} solved`}>
             <CheckCircle />
             {summary.solved}/{summary.total}
+            <span className="hidden sm:inline">solved</span>
           </span>
           {premium ? (
-            <span className="inline-flex items-center text-[#be123c]" role="img" aria-label="Premium">
+            <span className="inline-flex items-center gap-1.5 text-[#be123c]" role="img" aria-label="Premium">
               <Crown />
+              <span className="hidden sm:inline">Premium</span>
             </span>
           ) : null}
         </p>
@@ -207,10 +210,11 @@ export function TutorialCatalog({
                       onClick={() => setFilter(f.id)}
                     >
                       <f.Icon />
+                      <span className="hidden md:inline">{f.label}</span>
                       <span className="dl-filter-count">{counts[f.id]}</span>
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent>{f.label}</TooltipContent>
+                  <TooltipContent className="md:hidden">{f.label}</TooltipContent>
                 </Tooltip>
               ))}
             </div>
@@ -243,15 +247,17 @@ export function TutorialCatalog({
                     <span className="dl-lesson-tags flex items-center gap-1.5">
                       <DifficultyIcon level={lesson.level} />
                       {solved ? (
-                        <span role="img" aria-label="Solved" className="inline-flex text-emerald-600">
+                        <span role="img" aria-label="Solved" className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600">
                           <CheckCircle />
+                          <span className="hidden sm:inline">Solved</span>
                         </span>
                       ) : null}
                     </span>
                   </div>
                   <h3>{lesson.title}</h3>
-                  <span className="dl-start" role="img" aria-label={startLabel}>
+                  <span className="dl-start inline-flex items-center gap-1.5" role="img" aria-label={startLabel}>
                     <StartIcon />
+                    <span className="hidden text-sm font-medium sm:inline">{startLabel}</span>
                   </span>
                 </Button>
               )
@@ -274,7 +280,8 @@ export function TutorialCatalog({
               />
             </label>
             <IconButton
-              label="Previous page"
+              label="Previous"
+              labelFrom="sm"
               icon={<NavArrowLeft />}
               variant="outline"
               disabled={safePage <= 1}
@@ -295,7 +302,8 @@ export function TutorialCatalog({
               ))}
             </div>
             <IconButton
-              label="Next page"
+              label="Next"
+              labelFrom="sm"
               icon={<NavArrowRight />}
               variant="outline"
               disabled={safePage >= pageCount}

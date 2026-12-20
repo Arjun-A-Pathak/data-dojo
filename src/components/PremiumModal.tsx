@@ -51,6 +51,8 @@ export function PremiumModal({ open, onClose, onActivate }: PremiumModalProps) {
           </Button>
           <IconButton
             label="Activate Premium"
+            text="Activate"
+            labelFrom="sm"
             icon={<Check />}
             variant="default"
             className="bg-[#e11d48] text-white hover:bg-[#be123c]"

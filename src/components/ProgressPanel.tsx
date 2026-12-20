@@ -27,7 +27,8 @@ export function ProgressPanel({ questions, progress, onOpenQuestion }: ProgressP
       <header className="section-head">
         <h2 className="flex items-center gap-2">
           <StatsReport aria-hidden="true" />
-          <span className="sr-only">Your progress</span>
+          <span className="hidden sm:inline">Your progress</span>
+          <span className="sr-only sm:hidden">Your progress</span>
         </h2>
       </header>
 
@@ -49,6 +50,8 @@ export function ProgressPanel({ questions, progress, onOpenQuestion }: ProgressP
           </h3>
           <IconButton
             label="Continue this question"
+            text="Continue"
+            labelFrom="sm"
             icon={<Play />}
             variant="default"
             onClick={() => onOpenQuestion(nextUp.id)}
@@ -60,7 +63,7 @@ export function ProgressPanel({ questions, progress, onOpenQuestion }: ProgressP
         <div>
           <h3 className="flex items-center gap-2" aria-label={`Solved (${solved.length})`}>
             <CheckCircle className="text-emerald-600" aria-hidden="true" />
-            {solved.length}
+            <span className="hidden sm:inline">Solved</span> {solved.length}
           </h3>
           <ul className="progress-list">
             {solved.map((q) => (
@@ -83,7 +86,7 @@ export function ProgressPanel({ questions, progress, onOpenQuestion }: ProgressP
         <div>
           <h3 className="flex items-center gap-2" aria-label={`Still open (${unsolved.length})`}>
             <Circle className="text-muted-foreground" aria-hidden="true" />
-            {unsolved.length}
+            <span className="hidden sm:inline">Open</span> {unsolved.length}
           </h3>
           <ul className="progress-list">
             {unsolvedShown.map((q) => (
@@ -109,6 +112,8 @@ export function ProgressPanel({ questions, progress, onOpenQuestion }: ProgressP
                   ? 'Show fewer'
                   : `Show remaining ${unsolved.length - UNSOLVED_PREVIEW}`
               }
+              text={showAllUnsolved ? 'Show fewer' : 'Show more'}
+              labelFrom="sm"
               icon={showAllUnsolved ? <NavArrowUp /> : <NavArrowDown />}
               variant="outline"
               aria-expanded={showAllUnsolved}
